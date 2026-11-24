@@ -4,8 +4,9 @@ namespace MayhemAdvisor.Core;
 /// Dónde pone el juego las cartas de aumento: centradas en su ventana, con los nombres en una misma fila. Las posiciones van
 /// en partes del alto de la ventana, contadas desde su centro (−0,34 = a la izquierda del centro un 34 % del alto).
 /// - 3 cartas (lo normal): en −0,34, 0 y +0,34 (790/1280/1770 con 2560x1440).
-/// - 4 cartas (Headliner «Maestro», parche 26.23): a ±½ y ±1½ veces una separación que aún no hemos medido en el juego, así
-///   que se deduce de lo leído (<see cref="FourGap"/>).
+/// - 4 cartas (Headliner «Maestro», parche 26.23): a ±½ y ±1½ veces una separación que se deduce de lo leído
+///   (<see cref="FourGap"/>). Medida en una partida real (Alistar, 2026-11-22, ventana de 1680x1050): 0,341, la misma que
+///   con 3 cartas (nombres en 302 / 660 / 1018 / 1375); las 4 rondas leídas y elegidas bien.
 /// </summary>
 public static class CardLayout
 {

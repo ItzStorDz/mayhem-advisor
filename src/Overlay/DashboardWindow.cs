@@ -22,6 +22,7 @@ public sealed class DashboardWindow : Window
     readonly string? _startPage;
     readonly string _file;
     bool _ready;
+    bool _broken; // el navegador interno se cayó: la ventana ya no sirve (ver InitAsync)
     // Para las imágenes que aún no están en el PC (ver IconCache).
     static readonly HttpClient IconHttp = new() { Timeout = TimeSpan.FromSeconds(10) };
 
@@ -44,7 +45,7 @@ public sealed class DashboardWindow : Window
         Content = _web;
         SourceInitialized += (_, _) => UseDarkTitleBar();
         Loaded += async (_, _) => await InitAsync();
-        Closed += (_, _) => _web.Dispose();
+        Closed += (_, _) => { try { _web.Dispose(); } catch (Exception ex) when (ex is InvalidOperationException or COMException) { } };
     }
 
     async Task InitAsync()
@@ -64,6 +65,20 @@ public sealed class DashboardWindow : Window
         }
 
         var core = _web.CoreWebView2;
+        // Si el navegador interno se cae (pasa en algunos PCs: informes del 13-14 y del 22-24 de noviembre), esta ventana ya no
+        // sirve. Antes la app le seguía mandando datos en cada vuelta y apuntaba un error cada vez («The WebView control is no
+        // longer valid», 38 seguidos en un PC). Ahora se cierra (se puede volver a abrir desde la bandeja, con un navegador
+        // nuevo); si solo se cae la página, se recarga.
+        core.ProcessFailed += (_, e) =>
+        {
+            Log.Write($"La ventana principal falló ({e.ProcessFailedKind}, {e.Reason})");
+            if (e.ProcessFailedKind == CoreWebView2ProcessFailedKind.BrowserProcessExited) Broken();
+            else if (e.ProcessFailedKind is CoreWebView2ProcessFailedKind.RenderProcessExited or CoreWebView2ProcessFailedKind.RenderProcessUnresponsive)
+            {
+                _ready = false; // la página vuelve a decir «ready» al cargar
+                try { core.Reload(); } catch (Exception ex) when (ex is InvalidOperationException or COMException) { Broken(); }
+            }
+        };
         core.Settings.AreDevToolsEnabled = false;
         core.Settings.IsStatusBarEnabled = false;
         core.Settings.AreDefaultContextMenusEnabled = false;
@@ -124,9 +139,10 @@ public sealed class DashboardWindow : Window
     /// <param name="viewWidth">Ancho de la página en píxeles CSS (window.innerWidth): con él sale la escala de la captura.</param>
     public async Task<string?> CaptureAsync(double x, double y, double w, double h, double viewWidth, string name, bool copy)
     {
-        if (_web.CoreWebView2 is null) return null;
+        if (_broken) return null;
         try
         {
+            if (_web.CoreWebView2 is null) return null;
             using var ms = new MemoryStream();
             await _web.CoreWebView2.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png, ms);
             ms.Position = 0;
@@ -160,10 +176,27 @@ public sealed class DashboardWindow : Window
         }
     }
 
-    /// <summary>Envía datos a la página (si ya cargó).</summary>
+    /// <summary>Envía datos a la página (si ya cargó). Si el navegador interno ya no responde, se cierra la ventana.</summary>
     public void Push(object message)
     {
-        if (_ready && _web.CoreWebView2 is not null)
-            _web.CoreWebView2.PostWebMessageAsJson(JsonSerializer.Serialize(message, Json));
+        if (!_ready || _broken) return;
+        try
+        {
+            _web.CoreWebView2?.PostWebMessageAsJson(JsonSerializer.Serialize(message, Json));
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or COMException)
+        {
+            Log.Write($"La ventana principal ya no responde ({ex.GetType().Name}): se cierra");
+            Broken();
+        }
+    }
+
+    /// <summary>El navegador interno se cayó: no se le manda nada más y se cierra la ventana (la app sigue).</summary>
+    void Broken()
+    {
+        if (_broken) return;
+        _broken = true;
+        _ready = false;
+        Dispatcher.InvokeAsync(() => { try { Close(); } catch (InvalidOperationException) { } });
     }
 }
