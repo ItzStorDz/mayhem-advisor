@@ -227,7 +227,13 @@ async function getLatest(request, env, ctx) {
   if (hit) return hit;
   const headers = { 'user-agent': 'mayhem-advisor-worker', accept: 'application/vnd.github+json' };
   if (env.GITHUB_TOKEN) headers.authorization = `Bearer ${env.GITHUB_TOKEN}`;
-  const gh = await fetch(`https://api.github.com/repos/${REPO}/releases/latest`, { headers });
+  let gh = await fetch(`https://api.github.com/repos/${REPO}/releases/latest`, { headers });
+  // Con el token caducado (29-11-2026) GitHub responde 401 y esto daba 502 a quien no llega a api.github.com. El repositorio
+  // es público: sin token también vale (60 peticiones por hora, y esta respuesta se guarda 10 minutos).
+  if ((gh.status === 401 || gh.status === 403) && headers.authorization) {
+    delete headers.authorization;
+    gh = await fetch(`https://api.github.com/repos/${REPO}/releases/latest`, { headers });
+  }
   if (gh.status === 404) return json({ error: 'no release' }, 404);
   if (!gh.ok) return json({ error: `github ${gh.status}` }, 502);
   const r = await gh.json();
