@@ -21,6 +21,26 @@ public sealed class ScreenReader
     ScreenReader(OcrEngine ocr) => _ocr = ocr;
 
     public string Language => _ocr.RecognizerLanguage.DisplayName;
+    /// <summary>«es-MX», «tr-TR»…</summary>
+    public string LanguageTag => _ocr.RecognizerLanguage.LanguageTag;
+
+    /// <summary>
+    /// El lector del idioma del juego («tr_TR», «ru_RU»… del cliente de LoL), si Windows lo tiene; si no, null. Con el juego
+    /// en turco o en ruso, el lector en español no lee sus letras (ruso: otro alfabeto; turco: «ı», «ş», «ğ»). Prueba
+    /// (pruebas/idiomas-cartas) con el lector en español: turco 78,5 % de las cartas (95 % con los arreglos de
+    /// AugmentCatalog.Normalize), ruso 0 %.
+    /// </summary>
+    public static ScreenReader? ForGameLocale(string locale)
+    {
+        if (locale.Length < 2) return null;
+        try
+        {
+            var engine = OcrEngine.TryCreateFromLanguage(new Windows.Globalization.Language(locale.Replace('_', '-')))
+                         ?? OcrEngine.TryCreateFromLanguage(new Windows.Globalization.Language(locale[..2]));
+            return engine is null ? null : new ScreenReader(engine);
+        }
+        catch (ArgumentException) { return null; }
+    }
 
     public static ScreenReader? Create()
     {

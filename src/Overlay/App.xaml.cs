@@ -222,6 +222,7 @@ public partial class App : System.Windows.Application
     {
         using var live = new LiveClient();
         LcuClient? lcu = null;
+        bool gameLanguageChecked = false;
         DateTime nextLcuTry = DateTime.MinValue;
         string? lastChampion = null, lastContext = null;
         Advice? advice = null;
@@ -264,6 +265,11 @@ public partial class App : System.Windows.Application
                 {
                     lcu = LcuClient.Connect();
                     nextLcuTry = DateTime.UtcNow.AddSeconds(10);
+                }
+                if (lcu is not null && !gameLanguageChecked)
+                {
+                    gameLanguageChecked = true;
+                    reader = await ReaderForGameLanguageAsync(lcu, reader, ct);
                 }
 
                 ChampSelectState? select = null;
@@ -1476,6 +1482,44 @@ public partial class App : System.Windows.Application
                 byName.TryAdd(Compact(n), c.Alias);
             }
         LiveClient.Resolve = n => byName.GetValueOrDefault(n) ?? byName.GetValueOrDefault(Compact(n));
+    }
+
+    /// <summary>
+    /// El idioma del juego (el del cliente de LoL): si no es español ni inglés y Windows tiene su lector, se usa ese para leer
+    /// las cartas (turco y ruso desde la 1.9.8, opiniones 47 y 48). Con el juego en ruso y sin lector de ruso no se pueden
+    /// leer: se avisa una vez de cómo añadirlo.
+    /// </summary>
+    async Task<ScreenReader> ReaderForGameLanguageAsync(LcuClient lcu, ScreenReader reader, CancellationToken ct)
+    {
+        string? locale = null;
+        try
+        {
+            using var doc = await lcu.GetAsync("/riotclient/region-locale", ct);
+            locale = doc.RootElement.TryGetProperty("locale", out var l) ? l.GetString() : null;
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException or InvalidOperationException) { }
+        if (locale is not { Length: >= 2 }) return reader;
+        string lang = locale[..2].ToLowerInvariant();
+        if (lang is "es" or "en" || reader.LanguageTag.StartsWith(lang, StringComparison.OrdinalIgnoreCase)) return reader;
+        if (ScreenReader.ForGameLocale(locale) is { } better)
+        {
+            Log.Write($"Juego en {locale}: las cartas se leen con el lector de {better.Language} (antes {reader.Language})");
+            return better;
+        }
+        Log.Write($"Juego en {locale} y Windows no tiene su lector: se lee con el de {reader.Language}");
+        if (lang is "ru" or "uk" or "bg" or "el" or "ja" or "ko" or "zh" or "th" or "ar" && !_settings.OcrLanguageTipShown)
+        {
+            _settings.OcrLanguageTipShown = true;
+            _settings.Save();
+            _tray.ShowBalloonTip(15000, "Mayhem Advisor", T(
+                $"Tu juego está en {locale}: para leer las cartas, añade ese idioma en Windows (Configuración → Hora e idioma → Idioma) y vuelve a abrir la app.",
+                $"Your game is in {locale}: to read the augment cards, add that language in Windows (Settings → Time & language → Language) and reopen the app.",
+                $"Seu jogo está em {locale}: para ler as cartas, adicione esse idioma no Windows (Configurações → Hora e idioma → Idioma) e reabra o app.",
+                $"Votre jeu est en {locale} : pour lire les cartes, ajoutez cette langue dans Windows (Paramètres → Heure et langue → Langue) et rouvrez l'app.",
+                $"Dein Spiel ist auf {locale}: Um die Karten zu lesen, füge diese Sprache in Windows hinzu (Einstellungen → Zeit und Sprache → Sprache) und öffne die App neu.",
+                $"Trò chơi của bạn dùng {locale}: để đọc thẻ, hãy thêm ngôn ngữ đó trong Windows (Cài đặt → Thời gian và ngôn ngữ → Ngôn ngữ) rồi mở lại ứng dụng."), Forms.ToolTipIcon.Info);
+        }
+        return reader;
     }
 
     void ReloadStats()

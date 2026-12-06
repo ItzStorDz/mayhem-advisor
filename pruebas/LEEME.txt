@@ -138,6 +138,11 @@ cuatro-cartas\      ¿Reconoce la app 4 cartas (Headliner «Maestro», parche 26
                       dotnet run --project pruebas\cuatro-cartas -c Release
                     El simulador de partida también dibuja 4 cartas (FG_CUATRO=<separación>, 0,27 si no) y elige la de la derecha.
 
+idiomas-cartas\     ¿Se reconocen las cartas con el juego en cada idioma? (1.9.8: turco y ruso.) Dibuja el nombre de cada aumento
+                    de Mayhem como en las cartas, lo lee con el lector de Windows (el del idioma si este PC lo tiene) y mira
+                    si AugmentMatcher acierta:
+                      $env:MAYHEM_DATA_DIR = "<carpeta de pruebas>"; dotnet run --project pruebas\idiomas-cartas -c Release [-- tr_tr ru_ru es_mx …]
+
 Traducciones       ¿Están en portugués, francés, alemán y vietnamita todos los textos que genera la app (los porqués,
                     los consejos)? Dice cuáles faltan en src\Core\LangTexts.cs y si alguna traducción pierde un hueco ({0}…):
                       node herramientas\traducciones\comprobar.js

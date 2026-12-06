@@ -61,7 +61,9 @@ public sealed class AugmentCatalog
     const string StringTable = "https://raw.communitydragon.org/latest/game/es_mx/data/menu/en_us/lol.stringtable.json";
     // También los nombres en portugués, francés, alemán y vietnamita (1.8.5): para enseñarlos en ese idioma y para reconocer
     // las cartas con el juego en cualquiera de ellos (el lector compara con todos los nombres).
-    static readonly string[] Locales = ["default", "es_mx", "es_es", "pt_br", "fr_fr", "de_de", "vi_vn"];
+    // Turco y ruso (1.9.8): solo para reconocer las cartas con el juego en esos idiomas (opiniones 47 y 48: con el cliente en
+    // turco no salía ninguna nota; en inglés sí). La app no tiene esos idiomas: su interfaz sale en inglés.
+    static readonly string[] Locales = ["default", "es_mx", "es_es", "pt_br", "fr_fr", "de_de", "vi_vn", "tr_tr", "ru_ru"];
 
     public IReadOnlyList<Augment> Augments { get; }
     readonly Dictionary<int, Augment> _byId;
@@ -272,6 +274,14 @@ public sealed class AugmentCatalog
         foreach (var c in s.Normalize(NormalizationForm.FormD))
         {
             if (CharUnicodeInfo.GetUnicodeCategory(c) == UnicodeCategory.NonSpacingMark) continue;
+            // Letras que no se descomponen en letra + acento y que el lector de Windows lee como la letra sin más: la «ı»
+            // turca (sin punto) como «i» y la «đ» vietnamita como «d».
+            if (c is 'ı' or 'İ') { sb.Append('i'); continue; }
+            if (c is 'đ' or 'Đ') { sb.Append('d'); continue; }
+            // Lo que lee el lector en español en vez de esas letras (con el juego en turco): «Yak•c•» por «Yakıcı», «Ba$tan»
+            // por «Baştan». Ningún nombre lleva estos signos, así que no estorban.
+            if (c is '•' or '·' or '∙') { sb.Append('i'); continue; }
+            if (c == '$') { sb.Append('s'); continue; }
             if (char.IsLetterOrDigit(c)) sb.Append(char.ToLowerInvariant(c));
         }
         return sb.ToString();

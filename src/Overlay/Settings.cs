@@ -27,6 +27,8 @@ public sealed class Settings
     public bool ShareData { get; set; } = true;
     /// <summary>Ya se enseñó el aviso de los datos anónimos (hasta entonces no se envía nada).</summary>
     public bool DataNoticeShown { get; set; }
+    /// <summary>Ya se avisó de que falta el lector de Windows del idioma del juego (ruso…): una sola vez.</summary>
+    public bool OcrLanguageTipShown { get; set; }
     /// <summary>Día (aaaa-mm-dd) en que salió «¿Qué te parece la app?» al acabar una partida: como mucho una vez al día.</summary>
     public string? FeedbackAskedOn { get; set; }
     /// <summary>Ya envió su opinión o una sugerencia: no se le vuelve a preguntar (le queda la pestaña «Sugerencias»).</summary>
