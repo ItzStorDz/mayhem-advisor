@@ -17,6 +17,7 @@ public static class Paths
     // v12 (1.7.3): la fuerza adaptable dentro de la etiqueta de AP (Mano del Barón) ya no cuenta como AP.
     // v13 (1.7.4): los aumentos de «cualquier estadística» (Arma del Destino, Campeón de Urf) no se quedan ninguna.
     // v14 (1.8.5): nombres en portugués, francés, alemán y vietnamita.
-    // v15 (1.9.8): nombres en turco y en ruso, para leer las cartas con el juego en esos idiomas.
-    public static string CatalogCache => Path.Combine(DataDir, "augments-v15.json");
+    // v15 (1.9.8, solo en el PC del autor): nombres en turco y en ruso.
+    // v16 (1.9.8): y en coreano (la interfaz en coreano es de Morang0820, pull request n.º 3).
+    public static string CatalogCache => Path.Combine(DataDir, "augments-v16.json");
 }

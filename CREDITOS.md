@@ -15,6 +15,11 @@ Los datos viajan con la app, en la carpeta [`datos`](datos). La atribución est�
   Archivos: `datos/mayhem-champions.json`, `datos/mayhem-champion-builds.json`,
   `datos/mayhem-augments.json`.
 
+## Traducciones
+
+- **Coreano (한국어)**: Morang0820 (pull request n.º 3, noviembre de 2026): interfaz de la app, del panel y de la
+  selección de campeón, y los textos que genera la app.
+
 ## Tus partidas
 
 - Partidas de la cola 2400 (Mayhem) leídas del cliente de LoL por el `Collector`
