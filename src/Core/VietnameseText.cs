@@ -107,7 +107,8 @@ public static class VietnameseText
     /// </summary>
     public static bool Accept(string ocr, string name, out double similarity)
     {
-        if (ocr.Length < 4 || name.Length < 4) { similarity = 0; return false; }
+        // El largo mínimo lo decide AugmentMatcher.MinLength (4 letras; 2 en chino y coreano, donde cada carácter vale más).
+        if (ocr.Length < 2 || name.Length < 2) { similarity = 0; return false; }
         if (ocr == name) { similarity = 1; return true; }
 
         // Descarte barato antes de la tabla: si al nombre del catálogo le faltan más letras de las que puede añadir el

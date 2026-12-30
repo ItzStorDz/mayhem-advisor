@@ -19,5 +19,6 @@ public static class Paths
     // v14 (1.8.5): nombres en portugués, francés, alemán y vietnamita.
     // v15 (1.9.8, solo en el PC del autor): nombres en turco y en ruso.
     // v16 (1.9.8): y en coreano (la interfaz en coreano es de Morang0820, pull request n.º 3).
-    public static string CatalogCache => Path.Combine(DataDir, "augments-v16.json");
+    // v17 (1.9.9): y en chino tradicional.
+    public static string CatalogCache => Path.Combine(DataDir, "augments-v17.json");
 }

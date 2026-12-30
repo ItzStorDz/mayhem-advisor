@@ -35,8 +35,13 @@ public sealed class ScreenReader
         if (locale.Length < 2) return null;
         try
         {
-            var engine = OcrEngine.TryCreateFromLanguage(new Windows.Globalization.Language(locale.Replace('_', '-')))
-                         ?? OcrEngine.TryCreateFromLanguage(new Windows.Globalization.Language(locale[..2]));
+            // Chino de Taiwán: el lector de Windows es el de chino tradicional («zh-Hant-TW»); el de «zh» a secas sería el
+            // simplificado, que no lee bien los caracteres tradicionales.
+            var engine = locale.StartsWith("zh", StringComparison.OrdinalIgnoreCase)
+                ? OcrEngine.TryCreateFromLanguage(new Windows.Globalization.Language(locale.EndsWith("CN", StringComparison.OrdinalIgnoreCase) ? "zh-Hans-CN" : "zh-Hant-TW"))
+                  ?? OcrEngine.TryCreateFromLanguage(new Windows.Globalization.Language(locale.Replace('_', '-')))
+                : OcrEngine.TryCreateFromLanguage(new Windows.Globalization.Language(locale.Replace('_', '-')))
+                  ?? OcrEngine.TryCreateFromLanguage(new Windows.Globalization.Language(locale[..2]));
             return engine is null ? null : new ScreenReader(engine);
         }
         catch (ArgumentException) { return null; }

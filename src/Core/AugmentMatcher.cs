@@ -33,8 +33,23 @@ public sealed class AugmentMatcher
         _inMayhem = inMayhem;
         foreach (var a in catalog.Augments)
             foreach (var n in a.Names.Values.Select(AugmentCatalog.Normalize).Distinct())
-                if (n.Length >= 4) _names.Add((a, n));
+                if (n.Length >= MinLength(n)) _names.Add((a, n));
     }
+
+    /// <summary>
+    /// Letras mínimas para tener en cuenta un nombre o una línea leída: 4 en general (más cortas son palabras sueltas que
+    /// aparecen por todas partes), pero 2 si van en chino o coreano, donde cada carácter es una sílaba o una palabra: en
+    /// chino tradicional 99 de los 600 nombres tienen menos de 4 (opinión n.º 56: «大法師»). Con tan pocas letras, el
+    /// parecido mínimo (0,82) solo lo da el nombre exacto.
+    /// </summary>
+    static int MinLength(string s) => s.Any(IsCjk) ? 2 : 4;
+
+    // Al normalizar (forma D), cada sílaba coreana se separa en sus letras (jamo): también cuentan.
+    static bool IsCjk(char c) => c is >= '\u1100' and <= '\u11ff' // coreano (jamo)
+                                 or >= '\u3040' and <= '\u30ff'   // japonés (kana)
+                                 or >= '\u3130' and <= '\u318f'   // coreano (jamo de compatibilidad)
+                                 or >= '\u3400' and <= '\u9fff'   // chino (Han)
+                                 or >= '\uac00' and <= '\ud7af';  // coreano (sílabas)
 
     public List<AugmentHit> Find(IReadOnlyList<OcrLine> lines)
     {
@@ -57,7 +72,7 @@ public sealed class AugmentMatcher
         var best = new Dictionary<int, AugmentHit>();
         foreach (var (text, box) in candidates)
         {
-            if (text.Length < 4) continue;
+            if (text.Length < MinLength(text)) continue;
             foreach (var (aug, name) in _names)
             {
                 if (Math.Abs(text.Length - name.Length) > Math.Max(3, name.Length / 3)) continue;
