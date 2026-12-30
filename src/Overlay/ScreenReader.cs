@@ -136,6 +136,30 @@ public sealed class ScreenReader
         return ReadRegionAsync(new Rectangle(screen.X + screen.Width * 3 / 100, centerY - half, screen.Width * 94 / 100, half * 2), 2);
     }
 
+    /// <summary>
+    /// Tercera lectura, para cuando siguen faltando nombres: la misma fila, al doble y con el contraste estirado.
+    /// El texto de las cartas va translúcido sobre un fondo claro o oscuro y el OCR pierde las letras altas y las marcas
+    /// de tono (vietnamita); con el gris estirado al blanco y negro se leen bastante mejor.
+    /// </summary>
+    public Task<List<OcrLine>> ReadNameRowSharpAsync(Rectangle screen, int centerY, int textHeight)
+    {
+        int half = Math.Max(28, textHeight * 4);
+        return ReadRegionAsync(new Rectangle(screen.X + screen.Width * 3 / 100, centerY - half, screen.Width * 94 / 100, half * 2), 2, sharpen: true);
+    }
+
+    /// <summary>
+    /// Huella de lo que hay ahora en una zona de la pantalla (≈0,5 ms frente a los ~90 ms de una lectura). Sirve para saber
+    /// si una carta ha cambiado sin volver a leer su nombre: ver <see cref="MayhemAdvisor.Core.CardSlotGuard"/>.
+    /// </summary>
+    public ulong SignatureOf(Rectangle area)
+    {
+        if (area.Width < 40 || area.Height < 16) return 0;
+        using var bmp = new Bitmap(area.Width, area.Height, PixelFormat.Format32bppPArgb);
+        using (var g = Graphics.FromImage(bmp))
+            g.CopyFromScreen(area.Location, System.Drawing.Point.Empty, area.Size, CopyPixelOperation.SourceCopy);
+        return Signature(bmp);
+    }
+
     /// <summary>Lecturas que se ahorraron porque la imagen no cambió (para el registro de rendimiento).</summary>
     public int Reused { get; private set; }
     ulong _lastSignature;
@@ -146,7 +170,7 @@ public sealed class ScreenReader
     /// <summary>Como mucho este tiempo seguido se reutiliza una lectura: luego se lee de verdad (por si un cambio pequeño no movió la huella).</summary>
     static readonly TimeSpan ReuseMax = TimeSpan.FromSeconds(3);
 
-    async Task<List<OcrLine>> ReadRegionAsync(Rectangle area, int scale)
+    async Task<List<OcrLine>> ReadRegionAsync(Rectangle area, int scale, bool sharpen = false)
     {
         // Con la ventana del juego diminuta (minimizándose o cargando) la zona sale de 0 px de alto y el Bitmap lanzaba
         // «Parameter is not valid» (2 veces en los resúmenes del 05/06-11): ahí no puede haber cartas.
@@ -166,7 +190,8 @@ public sealed class ScreenReader
         }
 
         using var big = scale > 1 ? Scale(bmp, scale) : null;
-        using var soft = ToSoftwareBitmap(big ?? bmp);
+        using var sharp = sharpen ? Enhance(big ?? bmp) : null;
+        using var soft = ToSoftwareBitmap(sharp ?? big ?? bmp);
         var result = await _ocr.RecognizeAsync(soft);
 
         var lines = new List<OcrLine>();
@@ -236,6 +261,66 @@ public sealed class ScreenReader
         g.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBicubic;
         g.DrawImage(source, 0, 0, big.Width, big.Height);
         return big;
+    }
+
+    /// <summary>
+    /// Contraste estirado en gris: el 2 % más oscuro pasa a negro y el 98 % más claro a blanco, conservando todo lo de en
+    /// medio. Deja el nombre de la carta casi en blanco y negro puro, que es lo que mejor lee el OCR cuando el texto va
+    /// translúcido (el contraste de una carta cambia con la rareza y con el fondo del mapa).
+    /// </summary>
+    static unsafe Bitmap Enhance(Bitmap source)
+    {
+        var target = new Bitmap(source.Width, source.Height, PixelFormat.Format32bppPArgb);
+        var src = source.LockBits(new Rectangle(0, 0, source.Width, source.Height), ImageLockMode.ReadOnly, PixelFormat.Format32bppPArgb);
+        var dst = target.LockBits(new Rectangle(0, 0, target.Width, target.Height), ImageLockMode.WriteOnly, PixelFormat.Format32bppPArgb);
+        try
+        {
+            var histogram = new int[256];
+            long pixels = 0;
+            for (int y = 0; y < src.Height; y += 2)
+            {
+                byte* row = (byte*)src.Scan0 + (long)y * src.Stride;
+                for (int x = 0; x < src.Width; x += 2)
+                {
+                    byte* p = row + x * 4;
+                    histogram[(p[2] * 77 + p[1] * 150 + p[0] * 29) >> 8]++;
+                    pixels++;
+                }
+            }
+            if (pixels == 0) return target;
+
+            // 2 % y 98 % acumulados: los extremos del texto y del fondo, sin que un reflejo decida la escala.
+            long lowCut = pixels * 2 / 100, highCut = pixels * 98 / 100, acc = 0;
+            int low = 0, high = 255;
+            for (int v = 0; v < 256; v++) { acc += histogram[v]; if (acc > lowCut) { low = v; break; } }
+            acc = 0;
+            for (int v = 0; v < 256; v++) { acc += histogram[v]; if (acc > highCut) { high = v; break; } }
+            if (high - low < 24) (low, high) = (0, 255); // ya es casi uniforme: no merece la pena forzarlo
+            double span = high - low;
+
+            var lut = new byte[256];
+            for (int v = 0; v < 256; v++) lut[v] = (byte)Math.Clamp((int)Math.Round((v - low) * 255.0 / span), 0, 255);
+
+            for (int y = 0; y < src.Height; y++)
+            {
+                byte* inRow = (byte*)src.Scan0 + (long)y * src.Stride;
+                byte* outRow = (byte*)dst.Scan0 + (long)y * dst.Stride;
+                for (int x = 0; x < src.Width; x++)
+                {
+                    byte* p = inRow + x * 4;
+                    byte grey = lut[(p[2] * 77 + p[1] * 150 + p[0] * 29) >> 8];
+                    byte* q = outRow + x * 4;
+                    q[0] = q[1] = q[2] = grey;
+                    q[3] = 255;
+                }
+            }
+            return target;
+        }
+        finally
+        {
+            source.UnlockBits(src);
+            target.UnlockBits(dst);
+        }
     }
 
     /// <param name="scale">Cuánto se amplió la imagen (las posiciones se devuelven en píxeles reales de la pantalla).</param>

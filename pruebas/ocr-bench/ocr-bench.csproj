@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <!-- La versión de Windows en el nombre habilita el OCR integrado (Windows.Media.Ocr), el mismo que usa la app. -->
+    <TargetFramework>net9.0-windows10.0.19041.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <!-- Necesario para dibujar las cartas de prueba (System.Drawing). Con el motor de cartas, esto no añade nada al .exe. -->
+    <UseWindowsForms>true</UseWindowsForms>
+    <RootNamespace>OcrBench</RootNamespace>
+    <AssemblyName>ocr-bench</AssemblyName>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Core\MayhemAdvisor.Core.csproj" />
+  </ItemGroup>
+
+</Project>

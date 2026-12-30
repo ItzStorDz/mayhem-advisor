@@ -20,7 +20,8 @@ public sealed record AugmentHit(Augment Augment, Box Bounds, double Similarity);
 /// </summary>
 public sealed class AugmentMatcher
 {
-    const double MinSimilarity = 0.82;
+    // El parecido mínimo ya no es un número fijo: depende del largo del nombre y admite los errores que el OCR comete de
+    // verdad (0/o, 1/l, 5/s, marcas de tono perdidas). Ver VietnameseText.Accept.
     readonly List<(Augment Aug, string Name)> _names = [];
     readonly Func<int, bool>? _inMayhem;
 
@@ -59,9 +60,8 @@ public sealed class AugmentMatcher
             if (text.Length < 4) continue;
             foreach (var (aug, name) in _names)
             {
-                if (Math.Abs(text.Length - name.Length) > Math.Max(2, name.Length / 4)) continue;
-                double sim = Similarity(text, name);
-                if (sim < MinSimilarity) continue;
+                if (Math.Abs(text.Length - name.Length) > Math.Max(3, name.Length / 3)) continue;
+                if (!VietnameseText.Accept(text, name, out double sim)) continue;
                 if (!best.TryGetValue(aug.Id, out var prev) || sim > prev.Similarity)
                     best[aug.Id] = new AugmentHit(aug, box, sim);
             }
@@ -101,20 +101,9 @@ public sealed class AugmentMatcher
 
     static bool Overlaps(Box a, Box b) => a.X < b.Right && b.X < a.Right && a.Y < b.Bottom && b.Y < a.Bottom;
 
-    /// <summary>1 = idénticos, 0 = nada que ver (distancia de Levenshtein normalizada).</summary>
-    public static double Similarity(string a, string b)
-    {
-        if (a == b) return 1;
-        var prev = new int[b.Length + 1];
-        var cur = new int[b.Length + 1];
-        for (int j = 0; j <= b.Length; j++) prev[j] = j;
-        for (int i = 1; i <= a.Length; i++)
-        {
-            cur[0] = i;
-            for (int j = 1; j <= b.Length; j++)
-                cur[j] = Math.Min(Math.Min(cur[j - 1] + 1, prev[j] + 1), prev[j - 1] + (a[i - 1] == b[j - 1] ? 0 : 1));
-            (prev, cur) = (cur, prev);
-        }
-        return 1.0 - (double)prev[b.Length] / Math.Max(a.Length, b.Length);
-    }
+    /// <summary>
+    /// 1 = idénticos, 0 = nada que ver: distancia de Levenshtein con los pesos de <see cref="VietnameseText"/> (una letra
+    /// que el OCR confunde con otra cuenta menos que una letra distinta).
+    /// </summary>
+    public static double Similarity(string a, string b) => VietnameseText.Similarity(a, b);
 }
