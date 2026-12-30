@@ -2,6 +2,8 @@
 // Mayhem dibuja su nombre como en una carta (blanco sobre oscuro, 3 cartas en fila), lo lee con el lector de Windows (OCR)
 // de este PC, como hace la app en el juego, y mira si AugmentMatcher da el aumento correcto.
 //   MAYHEM_DATA_DIR=<carpeta de pruebas> dotnet run --project pruebas\idiomas-cartas -c Release [-- tr_tr ru_ru es_mx ...]
+// IDIOMAS_SIN_OCR=1: sin lector, la app recibe los nombres exactos (para idiomas cuyo lector no tiene este PC, como el
+// chino o el coreano: comprueba que se reconocen, también los de menos de 4 letras, y que no se confunden).
 // El lector de Windows que se usa: el del idioma si este PC lo tiene (Configuración → Idioma), si no el mismo que elegiría
 // la app (ScreenReader.Create: es-MX, es-ES, los del perfil, en-US). El ruso solo se puede leer con el lector de ruso.
 using System.Drawing;
@@ -42,7 +44,9 @@ foreach (var locale in locales)
     for (int i = 0; i < named.Count; i += 3)
     {
         var trio = named.Skip(i).Take(3).ToList();
-        var lines = await ReadCardsAsync(engine!, trio.Select(a => a.Names[locale]).ToList());
+        var lines = Environment.GetEnvironmentVariable("IDIOMAS_SIN_OCR") == "1"
+            ? trio.Select((a, k) => new OcrLine(a.Names[locale], new Box(300 + k * 600 - 120, 95, 240, 30))).ToList()
+            : await ReadCardsAsync(engine!, trio.Select(a => a.Names[locale]).ToList());
         var hits = matcher.Find(lines).OrderBy(h => h.Bounds.X).ToList();
         for (int k = 0; k < trio.Count; k++)
         {
@@ -57,7 +61,7 @@ foreach (var locale in locales)
     // Sin el lector de ese idioma en este PC (la app usa el del idioma del juego cuando Windows lo tiene) se dice cuánto se
     // lee igualmente, sin contarlo como fallo: el ruso no puede salir (otro alfabeto); el turco, en parte (2026-12-05: 81,8 %
     // con el lector en español). Confundir una carta con otra sí es fallo siempre.
-    bool withoutReader = !how.StartsWith("lector de");
+    bool withoutReader = !how.StartsWith("lector de") && Environment.GetEnvironmentVariable("IDIOMAS_SIN_OCR") != "1";
     string verdict = wrong > named.Count / 50 ? "FALLO " : withoutReader ? "AVISO " : rate >= 0.9 ? "ok    " : "FALLO ";
     if (verdict == "FALLO ") fails++;
     Console.WriteLine($"{verdict} {locale} ({how}): {ok} de {named.Count} reconocidos ({rate:P1}) · {wrong} confundidos · {none} sin reconocer");

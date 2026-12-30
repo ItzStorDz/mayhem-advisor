@@ -63,7 +63,8 @@ public sealed class AugmentCatalog
     // en ese idioma y para reconocer las cartas con el juego en cualquiera de ellos (el lector compara con todos los nombres).
     // Turco y ruso (1.9.8): solo para reconocer las cartas con el juego en esos idiomas (opiniones 47 y 48: con el cliente en
     // turco no salía ninguna nota; en inglés sí). La app no tiene esos idiomas: su interfaz sale en inglés.
-    static readonly string[] Locales = ["default", "es_mx", "es_es", "pt_br", "fr_fr", "de_de", "vi_vn", "ko_kr", "tr_tr", "ru_ru"];
+    // Chino tradicional (Taiwán, 1.9.9): también solo para reconocer las cartas (opinión n.º 56).
+    static readonly string[] Locales = ["default", "es_mx", "es_es", "pt_br", "fr_fr", "de_de", "vi_vn", "ko_kr", "tr_tr", "ru_ru", "zh_tw"];
 
     public IReadOnlyList<Augment> Augments { get; }
     readonly Dictionary<int, Augment> _byId;
