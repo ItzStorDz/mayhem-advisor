@@ -88,10 +88,18 @@ public sealed class AugmentItemLinks
     /// Quita las frases que hablan de cuándo sale el aumento, no de qué pide:
     /// "This augment is not offered if the champion has built Runaan's Hurricane."
     /// </summary>
-    static string WithoutConditions(string text) =>
-        System.Text.RegularExpressions.Regex.Replace(text,
-            @"[^.]*(not offered|is only available|no se ofrece|solo (?:est[aá] )?disponible)[^.]*\.?", "",
+    static string WithoutConditions(string text)
+    {
+        // Notas de cómo se combina con otros aumentos y qué objetos «valen» para él: nombran objetos que el aumento no pide.
+        // «Arma del Destino» (mayhemmeta, diciembre de 2026) acaba con «Weapon of Destiny's interaction with the Quest:
+        // Wooglet's Witchcap augment: If Weapon of Destiny upgrades Rabadon's Deathcap or Zhonya's Hourglass…» y lo mismo con
+        // las Hidras, y la app le pedía Zhonya, Égida de Fuego Solar y Hidras a Vayne, a Jax y a Garen (opinión n.º 65).
+        text = System.Text.RegularExpressions.Regex.Replace(text, @"[^.]*\b(interaction with|interacción con)\b.*$", "",
+            System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.Singleline);
+        return System.Text.RegularExpressions.Regex.Replace(text,
+            @"[^.]*(not offered|is only available|no se ofrece|solo (?:est[aá] )?disponible|\beligible\b|\belegible\b)[^.]*\.?", "",
             System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+    }
 
     static int IndexOfReward(string text)
     {
