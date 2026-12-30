@@ -65,6 +65,9 @@ public partial class App : System.Windows.Application
     // Estado de la partida actual
     readonly List<Augment> _myAugments = [];
     List<AugmentCard> _cards = [];
+    // Re-roll con un nombre que el OCR no llega a leer (ver DropReplacedUnread): huella de los píxeles de cada carta la
+    // última vez que se leyó su nombre, para saber si lo que hay en pantalla ya no es lo que se tiene guardado.
+    readonly CardSlotGuard _cardGuard = new();
     readonly List<Click> _clicks = [];
     /// <summary>Un clic izquierdo mientras se ven las cartas: dónde (en la pantalla) y cuándo.</summary>
     readonly record struct Click(int X, int Y, DateTime At);
@@ -423,6 +426,12 @@ public partial class App : System.Windows.Application
                     foreach (var h in more)
                         if (!raw.Any(o => o.Augment.Id == h.Augment.Id || Math.Abs(Center(o.Bounds) - Center(h.Bounds)) < o.Bounds.Width))
                             raw.Add(h);
+                    // Tercera pasada, solo si siguen faltando nombres: la misma fila con el contraste estirado (lee mejor
+                    // las letras altas y las marcas de tono del vietnamita).
+                    if (hits.Count > 0 && hits.Count < CardSlots && _cards.Count < CardSlots)
+                        foreach (var h in _matcher.Find(await reader.ReadNameRowSharpAsync(screen, row.Y + row.Height / 2, row.Height)))
+                            if (!raw.Any(o => o.Augment.Id == h.Augment.Id || Math.Abs(Center(o.Bounds) - Center(h.Bounds)) < o.Bounds.Width))
+                                raw.Add(h);
                     raw = raw.OrderBy(h => h.Bounds.X).ToList();
                     LearnFourLayout(raw);
                     hits = raw.Where(h => OnCardColumn(h.Bounds)).ToList();
@@ -442,7 +451,10 @@ public partial class App : System.Windows.Application
 
                 var now = DateTime.UtcNow;
                 DrainClicks();
-                cardsChanged = UpdateCards(hits, game, advice, screen.Width, now);
+                // Antes de actualizar: si una carta cambió en pantalla y su nombre nuevo no se lee (re-roll), se quita la
+                // vieja, para no enseñar sus puntos ni apuntarla como elegida cuando el jugador haga clic en la nueva.
+                if (DropReplacedUnread(hits, reader, now, advice, game)) cardsChanged = true;
+                cardsChanged |= UpdateCards(hits, game, advice, screen.Width, now);
                 // Para diagnosticar cartas que tardan en salir: solo se reconoció una (hacen falta 2 para mostrarlas).
                 // La misma palabra suelta en el mismo sitio (p. ej. "Danse Macabre" en el marcador) se apunta una vez por minuto.
                 if (_cards.Count == 0 && hits.Count == 1 && (now >= _nextSingleHitLog || hits[0].Augment.Id != _lastSingleHitId))
@@ -575,6 +587,57 @@ public partial class App : System.Windows.Application
 
     static bool SameRow(Box b, List<AugmentHit> row) =>
         row.Any(m => Math.Abs(m.Bounds.Y - b.Y) <= Math.Max(m.Bounds.Height, b.Height) * 1.5);
+
+    /// <summary>
+    /// Zona de la pantalla que ocupa una carta: desde el icono (arriba) hasta debajo del nombre, con el ancho de una columna.
+    /// Se usa solo para la huella de píxeles, así que no hace falta que encaje al píxel.
+    /// </summary>
+    System.Drawing.Rectangle CardRegion(Box nameBounds)
+    {
+        double h = Math.Max(1, _gameArea.Height);
+        double gap = _fourGap > 0 ? _fourGap : CardLayout.ThreeGap;
+        int width = (int)Math.Max(80, gap * 0.80 * h);
+        int height = (int)(h * 0.44);
+        int cx = Center(nameBounds);
+        return new System.Drawing.Rectangle(cx - width / 2, _gameArea.Y + (int)(h * 0.19), width, height);
+    }
+
+    /// <summary>
+    /// Una carta cuyo nombre ya no se lee en pantalla y cuyos píxeles han cambiado es un re-roll que el OCR no reconoce
+    /// (nombre vietnamita, fondo claro…). Se quita: antes se quedaba con el nombre y los puntos del aumento anterior y,
+    /// al hacer clic en la carta nueva, se apuntaba ese aumento viejo como elegido.
+    /// Devuelve true si se quitó alguna (hay que volver a dibujar las cartas).
+    /// </summary>
+    bool DropReplacedUnread(List<AugmentHit> hits, ScreenReader reader, DateTime now, Advice? advice, GameSnapshot game)
+    {
+        if (_cards.Count < 2) { _cardGuard.Reset(); return false; }
+        bool dropped = false;
+        foreach (var card in _cards.ToList())
+        {
+            var region = CardRegion(card.Hit.Bounds);
+            ulong signature;
+            try { signature = reader.SignatureOf(region); }
+            catch (Exception ex) when (ex is ArgumentException or System.ComponentModel.Win32Exception
+                                           or System.Runtime.InteropServices.ExternalException)
+            {
+                continue; // no se pudo capturar (ventana cambiando de tamaño): se decide en la siguiente vuelta
+            }
+            // Se sigue leyendo con su nombre, o hay otra carta leída en su columna: la carta de antes ya no está, es una nueva.
+            bool readNow = hits.Any(h => h.Augment.Id == card.Hit.Augment.Id || Math.Abs(Center(h.Bounds) - Center(card.Hit.Bounds)) < region.Width / 2);
+            if (readNow) { _cardGuard.Confirm(card.Hit.Augment.Id, signature); continue; }
+            if (_cardGuard.Check(card.Hit.Augment.Id, signature) != CardSlotGuard.Verdict.Invalidate) continue;
+
+            Log.Write($"Carta quitada sin leer su nombre nuevo (re-roll): era {card.Hit.Augment.Name} · píxeles cambiados");
+            _cards.Remove(card);
+            _cardGuard.Forget(card.Hit.Augment.Id);
+            dropped = true;
+        }
+        if (!dropped) return false;
+        _cardsLastSeen = now;
+        if (_cards.Count > 0) SetCards(_cards.Select(c => c.Hit).ToList(), game, advice);
+        else _overlay.ClearCards();
+        return true;
+    }
 
     bool UpdateCards(List<AugmentHit> hits, GameSnapshot game, Advice? advice, int screenWidth, DateTime now)
     {

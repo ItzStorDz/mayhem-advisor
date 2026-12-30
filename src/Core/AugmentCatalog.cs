@@ -278,25 +278,13 @@ public sealed class AugmentCatalog
         return Regex.Replace(s, "\\s+", " ").Trim();
     }
 
-    /// <summary>Pasa un texto a minúsculas, sin acentos ni signos, para comparar con lo que lee el OCR.</summary>
-    public static string Normalize(string s)
-    {
-        var sb = new StringBuilder(s.Length);
-        foreach (var c in s.Normalize(NormalizationForm.FormD))
-        {
-            if (CharUnicodeInfo.GetUnicodeCategory(c) == UnicodeCategory.NonSpacingMark) continue;
-            // Letras que no se descomponen en letra + acento y que el lector de Windows lee como la letra sin más: la «ı»
-            // turca (sin punto) como «i» y la «đ» vietnamita como «d».
-            if (c is 'ı' or 'İ') { sb.Append('i'); continue; }
-            if (c is 'đ' or 'Đ') { sb.Append('d'); continue; }
-            // Lo que lee el lector en español en vez de esas letras (con el juego en turco): «Yak•c•» por «Yakıcı», «Ba$tan»
-            // por «Baştan». Ningún nombre lleva estos signos, así que no estorban.
-            if (c is '•' or '·' or '∙') { sb.Append('i'); continue; }
-            if (c == '$') { sb.Append('s'); continue; }
-            if (char.IsLetterOrDigit(c)) sb.Append(char.ToLowerInvariant(c));
-        }
-        return sb.ToString();
-    }
+    /// <summary>
+    /// Pasa un texto a minúsculas, sin acentos ni signos, para comparar con lo que lee el OCR.
+    /// Lo hace <see cref="VietnameseText.Fold"/>, que además quita las marcas de tono vietnamitas en el orden correcto,
+    /// convierte las letras especiales de otros idiomas (ı/İ → i, • · ∙ → i, $ → s) y cambia «đ/Đ» por «d»: Windows no
+    /// tiene OCR vietnamita y nunca devuelve esa letra, así que un nombre como «Đến Giờ Đồ Sát» no se reconocía nunca.
+    /// </summary>
+    public static string Normalize(string s) => VietnameseText.Fold(s);
 }
 
 /// <summary>
