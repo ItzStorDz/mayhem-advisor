@@ -324,6 +324,7 @@ public sealed partial class Advisor(StatsStore stats)
             else if (_style.Key == "ap" || physicalStyle) _tankBuild = false;
         }
         bool ownBoots = myItems.Any(i => Data.Item(i)?.IsBoots == true);
+        LearnShares(myChampion, myItems, myAugments, profile);
 
         var pool = CandidatePool(myChampion, profile.Mix).Where(c => !Owns(myItems, c.Item.Id) && !ConflictsWithOwned(c.Item, myItems)).ToList();
         // Lo que pide un aumento tuyo (Corazón de Acero para "Endurece tu Corazón"…) entra aunque nadie lo compre con tu campeón.
@@ -340,6 +341,12 @@ public sealed partial class Advisor(StatsStore stats)
                 if (share >= StyleItemMin && pool.All(p => p.Item.Id != id) && !Owns(myItems, id) && Data.Item(id) is { IsFinal: true, InStore: true } styleItem
                     && !styleItem.IsBoots && !ConflictsWithOwned(styleItem, myItems) && !stats.Links.IsReward(id))
                     pool.Add((styleItem, stats.ChampionBase(myChampion), 0));
+        // Y lo que se compra en tu situación según las partidas guardadas.
+        if (_learned is not null)
+            foreach (var (id, share) in _learned)
+                if (share >= StyleItemMin && pool.All(p => p.Item.Id != id) && !Owns(myItems, id) && Data.Item(id) is { } learnedItem
+                    && !ConflictsWithOwned(learnedItem, myItems) && !stats.Links.IsReward(id) && !OffRoleSupportItem(learnedItem, myChampion))
+                    pool.Add((learnedItem, stats.ChampionBase(myChampion), 0));
         pool.AddRange(CounterCandidates(myChampion, profile, iAmMagic, pool.Select(c => c.Item.Id).Concat(myItems).ToHashSet()));
         var scored = pool.Select(c => Score(c.Item, c.Rate, c.Games, myChampion, profile, myAugments, iAmMagic)).ToList();
 
@@ -369,7 +376,7 @@ public sealed partial class Advisor(StatsStore stats)
         {
             var known = pool.Select(c => c.Item.Id).ToHashSet();
             var extra = Data.Items.Values
-                .Where(i => i.IsFinal && i.InStore && i.Id < 10000 && !i.IsBoots && !i.Has("Lane") && stats.SeenInMayhem(i.Id) && !stats.Links.IsReward(i.Id)
+                .Where(i => i.IsFinal && Data.IsSold(i) && !i.IsBoots && !i.Has("Lane") && stats.SeenInMayhem(i.Id) && !stats.Links.IsReward(i.Id)
                             && !known.Contains(i.Id) && !Owns(myItems, i.Id) && !ConflictsWithOwned(i, myItems) && !OffRoleSupportItem(i, myChampion)
                             && Fits(i, myChampion, iAmMagic) && !WrongDamageFor(i, iAmMagic))
                 .Select(i => Score(i, stats.ChampionBase(myChampion), 0, myChampion, profile, myAugments, iAmMagic))
@@ -535,7 +542,7 @@ public sealed partial class Advisor(StatsStore stats)
             return new CategoryItem(item, g?.WinRate / 100, g?.PickRate is { } pick ? (int)Math.Round(champGames * pick / 100) : 0, AugmentFor(item), Owns(myItems, item.Id));
         }
         var store = Data.Items.Values
-            .Where(i => i.IsFinal && i.InStore && i.Id < 10000 && stats.SeenInMayhem(i.Id) && !stats.Links.IsReward(i.Id) && !OffRoleSupportItem(i, champion)
+            .Where(i => i.IsFinal && Data.IsSold(i) && stats.SeenInMayhem(i.Id) && !stats.Links.IsReward(i.Id) && !OffRoleSupportItem(i, champion)
                         && !ConflictsWithOwned(i, myItems)
                         && (Fits(i, champion, iAmMagic) || (i.IsBoots && i.PriceTotal <= 1300) || stats.GlobalItem(champion, i.Id) is not null))
             .ToList();
@@ -680,13 +687,28 @@ public sealed partial class Advisor(StatsStore stats)
         // Con un campeón que no compra botas (Yuumi), 6 objetos.
         int itemSlots = InventorySlots - (owned.Any(i => i.IsBoots) || !SkipsBoots(champion) ? 1 : 0);
         var picks = TakeWithinLimit(candidates, itemSlots, MaxArmorPenItems);
+        // Paso a paso: cada objeto se elige contando los anteriores como comprados. Con los 5 más comprados por separado, el
+        // plan mezclaba builds (Miss Fortune: El Coleccionista, Filo del Infinito, Liandry y Antorcha) y luego cambiaba.
+        if (_learnedWith is not null && kept.Count < itemSlots)
+        {
+            picks = TakeWithinLimit(kept, itemSlots, MaxArmorPenItems);
+            var rest = candidates.Where(a => !ownedIds.Contains(a.Item.Id)).ToList();
+            while (picks.Count < itemSlots)
+            {
+                var then = _learnedWith(picks.Select(a => a.Item.Id));
+                var more = TakeWithinLimit(picks.Concat(rest.Except(picks).Select(a => Shifted(a, champion, then)).OrderByDescending(a => a.Score)), picks.Count + 1, MaxArmorPenItems);
+                if (more.Count <= picks.Count) break;
+                rest.RemoveAll(a => a.Item.Id == more[^1].Item.Id);
+                picks = more;
+            }
+        }
         if (kept.Count < itemSlots)
             EnsureCounter(champion, picks, candidates, profile, MaxArmorPenItems, []); // aquí tus objetos ya van entre los candidatos (y primero)
 
         var slots = new List<BuildSlot>();
         if (owned.FirstOrDefault(i => i.IsBoots) is { } myBoots) slots.Add(new BuildSlot(ScoreOwned(myBoots), true));
         else if (boots is not null) slots.Add(new BuildSlot(boots, false));
-        slots.AddRange(picks.OrderByDescending(a => ownedIds.Contains(a.Item.Id)).ThenByDescending(a => a.Score)
+        slots.AddRange(picks.OrderByDescending(a => ownedIds.Contains(a.Item.Id)).ThenByDescending(a => _learnedWith is null ? a.Score : 0)
                             .Select(a => new BuildSlot(a, ownedIds.Contains(a.Item.Id))));
         return slots;
     }
@@ -1256,7 +1278,7 @@ public sealed partial class Advisor(StatsStore stats)
         // Sin datos suficientes: objetos de la tienda que encajan con el campeón.
         var known = fromStats.Select(r => r.Item1.Id).ToHashSet();
         var fallback = Data.Items.Values
-            .Where(i => i.IsFinal && i.InStore && i.Id < 10000 && !known.Contains(i.Id) && !i.Has("Boots") && stats.SeenInMayhem(i.Id) && !stats.Links.IsReward(i.Id))
+            .Where(i => i.IsFinal && Data.IsSold(i) && !known.Contains(i.Id) && !i.Has("Boots") && stats.SeenInMayhem(i.Id) && !stats.Links.IsReward(i.Id))
             .Where(i => Fits(i, champion, magic) && !OffRoleSupportItem(i, champion))
             .Select(i => (i, stats.ChampionBase(champion), 0));
         return fromStats.Concat(fallback);
@@ -1318,9 +1340,62 @@ public sealed partial class Advisor(StatsStore stats)
     /// compran en ella, no lo propias que sean (Yi letalidad pasaba de Grebas del Berserker a Punteras de Acero, que casi
     /// nadie lleva así: 76 de 340 builds fijadas cambiaban a unas botas menos compradas; tu partida del 2026-11-02).</param>
     double PopularBonus(string champion, int itemId, bool shared = false) => WinFactor(champion, itemId) * (
-        _style is { Locked: true } && !shared ? StyleItemsBonus * Math.Min(LockedShare(champion, itemId), 0.6) / 0.6
+        !shared && LearnedShare(itemId) is { } learned ? LearnedBonus * Math.Min(learned, LearnedFull) / LearnedFull
+        : _style is { Locked: true } && !shared ? StyleItemsBonus * Math.Min(LockedShare(champion, itemId), 0.6) / 0.6
         : _style is not null ? (_style.FromItems is null ? MaxPopularBonus : StyleItemsBonus) * Math.Min(_style.Items.GetValueOrDefault(itemId), 0.6) / 0.6
         : stats.GlobalItem(champion, itemId) is { PickRate: { } pick } ? MaxPopularBonus * Math.Min(pick, 60) / 60 : 0);
+
+    /// <summary>Durante <see cref="Build"/>: lo que se compra en tu situación (<see cref="BuyModel"/>); null sin datos o con la build fijada.</summary>
+    IReadOnlyDictionary<int, double>? _learned;
+    /// <summary>Lo mismo si llevaras estos otros objetos (para armar el plan paso a paso y para comparar una venta).</summary>
+    Func<IEnumerable<int>, IReadOnlyDictionary<int, double>?>? _learnedWith;
+    IReadOnlyList<int> _myItems = [];
+    readonly Dictionary<int, double> _learnedOwned = [];
+    /// <summary>
+    /// Lo que suma un objeto que se compra en tu situación (entero desde el 80 %). Elegido con 600 partidas que no son ni las
+    /// del aprendizaje ni las del examen: 0,45 y 0,7 aciertan 63,5 y 63,9 % sin objetos, 58,5 y 58,7 % con dos (2026-12-30).
+    /// El plan se arma y las ventas se comparan contando lo que ya llevas en cada paso (<see cref="Shifted"/>): sin eso, en
+    /// 2.272 partidas de pruebas/auditar-objetos cambiaba de plan en 73 y mandaba vender lo que recomendó en 70; así, 11 y 4
+    /// (la 1.9.9: 25 y 3).
+    /// </summary>
+    const double LearnedBonus = 0.7, LearnedFull = 0.8;
+
+    /// <summary>
+    /// El % que se enseña. El modelo se pasa en los altos: cuando dice 45 / 65 / 85 / 96 % lo compran 40 / 56 / 69 / 77 %
+    /// (medido con 1.500 partidas que no vio). Para ordenar da igual; para decírselo a alguien, no.
+    /// </summary>
+    static double ShownShare(double share) => share * (1 - 0.22 * share);
+
+    void LearnShares(string champion, IReadOnlyList<int> myItems, IReadOnlyList<Augment> mine, EnemyProfile profile)
+    {
+        _learnedOwned.Clear();
+        _learned = null;
+        _learnedWith = null;
+        _myItems = myItems;
+        // Con la build que fijaste en el panel mandas tú.
+        if (stats.Buys is not { } buys || _style is { Locked: true }) return;
+        var augs = mine.Where(a => !a.IsAnvil).Select(a => a.Id).ToList();
+        var alias = Data.Champion(champion)?.Alias ?? champion;
+        _learned = buys.Shares(alias, myItems, augs, profile.MagicShare);
+        if (_learned is not null) _learnedWith = with => buys.Shares(alias, with, augs, profile.MagicShare);
+    }
+
+    /// <summary>Lo que se compra el objeto en tu situación; para uno que ya llevas, con el resto de lo tuyo. Null sin datos del campeón.</summary>
+    double? LearnedShare(int itemId)
+    {
+        if (_learned is null) return null;
+        if (_learned.TryGetValue(itemId, out var share)) return share;
+        if (_learnedOwned.TryGetValue(itemId, out share)) return share;
+        return _learnedOwned[itemId] = _learnedWith?.Invoke(_myItems.Where(i => i != itemId))?.GetValueOrDefault(TransformedFrom.GetValueOrDefault(itemId, itemId)) ?? 0;
+    }
+
+    /// <summary>La nota de un objeto si, en vez de lo que llevas, llevaras lo de <paramref name="then"/> (sale de <see cref="_learnedWith"/>).</summary>
+    ItemAdvice Shifted(ItemAdvice a, string champion, IReadOnlyDictionary<int, double>? then)
+    {
+        if (then is null || _learned is null || a.Item.IsBoots) return a;
+        double Part(double share) => LearnedBonus * Math.Min(share, LearnedFull) / LearnedFull;
+        return a with { Score = a.Score + WinFactor(champion, a.Item.Id) * (Part(then.GetValueOrDefault(a.Item.Id)) - Part(_learned.GetValueOrDefault(a.Item.Id))) };
+    }
 
     /// <summary>
     /// Con la build que fijaste tú, lo que cuenta es lo propio de esa build: lo que sale en ella menos lo que sale igual en
@@ -1399,7 +1474,11 @@ public sealed partial class Advisor(StatsStore stats)
             var rest = myItems.ToList();
             rest.Remove(sell.Item.Id);
             int penAfterSale = penOwned - (sell.Item.IsFinal && sell.Item.Has("ArmorPenetration") ? 1 : 0);
-            var buy = ranked.FirstOrDefault(c => penAfterSale + (c.Item.Has("ArmorPenetration") ? 1 : 0) <= MaxArmorPenItems
+            // El que se vende y el que entra, con la misma base: el resto de tus objetos.
+            var then = sell.Item.IsFinal ? _learnedWith?.Invoke(rest) : null;
+            if (then is not null && LearnedShare(sell.Item.Id) >= UsualShare) continue;
+            var options = then is null ? ranked : ranked.Select(c => Shifted(c, champion, then)).OrderByDescending(c => c.Score).ToList();
+            var buy = options.FirstOrDefault(c => penAfterSale + (c.Item.Has("ArmorPenetration") ? 1 : 0) <= MaxArmorPenItems
                                                 && !(c.Item.From ?? []).Contains(sell.Item.Id)); // no vender una pieza del propio objeto
             // Un objeto terminado se vende con pérdida (30 % del oro): solo si el nuevo es bastante mejor.
             if (buy is null || buy.Score - sell.Score < (sell.Item.IsFinal ? SellFinishedMargin : SwapMargin)) continue;
@@ -1504,7 +1583,7 @@ public sealed partial class Advisor(StatsStore stats)
         foreach (var i in Data.Items.Values)
         {
             // Tampoco las recompensas de aumentos (la Espátula Dorada da armadura y resist. mágica, pero no se compra).
-            if (!i.IsFinal || !i.InStore || i.Id >= 10000 || i.IsBoots || exclude.Contains(i.Id) || !stats.SeenInMayhem(i.Id) || stats.Links.IsReward(i.Id)) continue;
+            if (!i.IsFinal || !Data.IsSold(i) || i.IsBoots || exclude.Contains(i.Id) || !stats.SeenInMayhem(i.Id) || stats.Links.IsReward(i.Id)) continue;
             if (!needed.Any(i.Is) && !(wantsWounds && i.AppliesWounds) && !(wantsMr && i.Has("SpellBlock")) && !(wantsArmor && i.Has("Armor"))) continue;
             if (Fits(i, champion, iAmMagic) && !OffRoleSupportItem(i, champion) && !exclude.Any(e => Clash(e, i.Id))
                 && ChampionShare(champion, i.Id) >= CounterMinShare) yield return (i, baseRate, 0);
@@ -1535,7 +1614,11 @@ public sealed partial class Advisor(StatsStore stats)
             // Otro estilo de build por tus aumentos: manda lo que compra la gente en ese estilo, no la build habitual.
             double share = _style.Items.GetValueOrDefault(item.Id);
             string? aug = myAugments.FirstOrDefault(a => a.Id == _style.AugmentId)?.DisplayName;
-            if (_style.Locked)
+            if (LearnedShare(item.Id) is { } likely)
+                Bonus(true, PopularBonus(champion, item.Id), likely < 0.2 ? "" : LF(
+                    $"en tu situación (objetos, aumentos y rival) lo compra el {ShownShare(likely):P0} de los {Data.ChampionName(champion)}",
+                    $"in your spot (items, augments and enemies) {ShownShare(likely):P0} of {Data.ChampionName(champion)} players buy it"));
+            else if (_style.Locked)
                 Bonus(true, PopularBonus(champion, item.Id), share < 0.2 ? "" : LF(
                     $"tu build {StyleName(_style.Key)} (la elegiste tú): lo compra el {share:P0} de los que van así",
                     $"your {StyleName(_style.Key)} build (your pick): {share:P0} of those builds have it"));
@@ -1561,7 +1644,7 @@ public sealed partial class Advisor(StatsStore stats)
             // Lo que necesita un aumento tuyo no se castiga por «no ser de la build»: nadie lo compra sin ese aumento, y con
             // él es lo primero (Corazón de Acero con «Endurece tu Corazón» se quedaba fuera de la build de 28 campeones).
             bool needed = myAugments.Any(a => stats.Links.RequiredBy(a.Id).Contains(item.Id)) && !WrongDamageFor(item, iAmMagic);
-            Bonus(share < 0.05 && !afterCritCap && !needed, _style.FromItems is null ? OffMetaPenalty : StyleItemsPenalty, "");
+            Bonus((LearnedShare(item.Id) ?? share) < 0.05 && !afterCritCap && !needed, _style.FromItems is null && _learned is null ? OffMetaPenalty : StyleItemsPenalty, "");
         }
         else
         {
@@ -1597,7 +1680,7 @@ public sealed partial class Advisor(StatsStore stats)
         Bonus(magicLean < -0.05 && item.Has("SpellBlock") && !item.Has("Armor"), -0.03, "");
         Bonus(magicLean > 0.05 && item.Has("Armor") && !item.Has("SpellBlock"), -0.03, "");
 
-        Bonus(_critCapped && item.Has("CriticalStrike") && item.Id != InfinityEdge, CritCappedPenalty, "");
+        Bonus(_critCapped && item.Has("CriticalStrike") && item.Id != InfinityEdge, _learned is null ? CritCappedPenalty : 2 * CritCappedPenalty, "");
 
         // Build de tanque (Amumu, Nasus… con objetos y aumentos de aguante): un objeto solo de daño encaja peor.
         // Los mixtos (Morellonomicón: AP + vida) también: de tanque se busca aguante (Cota de Espinas da las heridas graves).

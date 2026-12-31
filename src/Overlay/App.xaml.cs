@@ -48,6 +48,8 @@ public partial class App : System.Windows.Application
 
     AugmentCatalog _catalog = null!;
     AugmentMatcher _matcher = null!;
+    /// <summary>Idioma del juego según el cliente de LoL («es_MX»); null hasta que se sepa.</summary>
+    string? _gameLocale;
     GameData _data = new();
     StatsStore _stats = new();
     DateTime _statsLoadedFrom;
@@ -1537,7 +1539,7 @@ public partial class App : System.Windows.Application
     void UseGameData(AugmentCatalog catalog, GameData data)
     {
         _catalog = catalog;
-        _matcher = new AugmentMatcher(_catalog, id => _augmentTable.HasAugment(id));
+        _matcher = new AugmentMatcher(_catalog, id => _augmentTable.HasAugment(id)) { GameLocale = _gameLocale };
         _data = data;
         // Para reconocer tu campeón aunque el juego dé un nombre raro (Seraphine salió como «Name», 2026-11-02): alias o
         // nombre visible, en español o en inglés, también sin espacios ni apóstrofos («Kog'Maw», «Lee Sin»).
@@ -1567,6 +1569,8 @@ public partial class App : System.Windows.Application
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException or InvalidOperationException) { }
         if (locale is not { Length: >= 2 }) return reader;
+        _gameLocale = locale;
+        if (_matcher is { } matcher) matcher.GameLocale = locale;
         string lang = locale[..2].ToLowerInvariant();
         if (lang is "es" or "en" || reader.LanguageTag.StartsWith(lang, StringComparison.OrdinalIgnoreCase)) return reader;
         if (ScreenReader.ForGameLocale(locale) is { } better)
@@ -1641,7 +1645,7 @@ public partial class App : System.Windows.Application
             _augmentTable = augments;
             _stats.AugmentTable = augments;
             _catalog = _catalog.WithExtraDescriptions(augments.Descriptions);
-            _matcher = new AugmentMatcher(_catalog, id => _augmentTable.HasAugment(id));
+            _matcher = new AugmentMatcher(_catalog, id => _augmentTable.HasAugment(id)) { GameLocale = _gameLocale };
             linksStale = true;
             Log.Write($"Aumentos de mayhemmeta.com: {augments.Descriptions.Count} descripciones, {augments.PairCount} combinaciones");
         }

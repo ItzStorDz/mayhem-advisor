@@ -46,6 +46,19 @@ public sealed class GameData
     public Dictionary<int, ChampionInfo> ChampionsById { get; init; } = [];
 
     public ItemInfo? Item(int id) => Items.GetValueOrDefault(id);
+
+    /// <summary>
+    /// Mayhem vende su propia versión de algunos objetos, con el mismo nombre y otro número (120000 + el de la Grieta):
+    /// Arrogancia, Rito de la Ruina y Espada del Amanecer Floreciente. En 9.007 partidas (2026-12-30) la Arrogancia de Mayhem
+    /// (126697) la llevan 7.341 jugadores y la de la Grieta (6697), ninguno; con «Mejorar Arrogancia» o «Mejora: Espada del
+    /// Amanecer Floreciente» la app pedía la que no se vende, aunque ya llevaras la buena.
+    /// </summary>
+    public int ShopId(int id) => id is > 0 and < 10000 && Item(MayhemVersion + id) is { InStore: true } ? MayhemVersion + id : id;
+    const int MayhemVersion = 120000;
+
+    /// <summary>¿Lo vende la tienda de Mayhem? (los demás números altos son de Arena y de otros modos).</summary>
+    public bool IsSold(ItemInfo i) => i.InStore && (i.Id < 10000 ? ShopId(i.Id) == i.Id : i.Id / 10000 == MayhemVersion / 10000);
+
     public ChampionInfo? Champion(string alias) => Champions.GetValueOrDefault(alias);
     /// <summary>Nombre del campeón en el idioma elegido.</summary>
     public string ChampionName(string alias) => Champion(alias)?.DisplayName ?? alias;

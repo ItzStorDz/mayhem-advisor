@@ -30,6 +30,7 @@ Console.WriteLine($"{mayhem.Count} aumentos de Mayhem en el catálogo");
 int fails = 0;
 foreach (var locale in locales)
 {
+    matcher.GameLocale = locale == "default" ? "en_US" : locale;
     string tag = locale switch { "default" => "en-US", "es_mx" => "es-MX", _ => locale.Replace('_', '-') };
     var engine = OcrEngine.TryCreateFromLanguage(new Windows.Globalization.Language(tag));
     string how = engine is not null ? $"lector de {tag}" : "lector que elegiría la app";

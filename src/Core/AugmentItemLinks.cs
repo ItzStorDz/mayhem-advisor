@@ -22,6 +22,8 @@ public sealed class AugmentItemLinks
             .Where(i => i.IsFinal && i.InStore && i.PriceTotal > 0 && !IsUnbuyableId(i.Id))
             .Select(i => (i.Id, i.Name))
             .Concat(englishNames.Where(n => data.Item(n.Id) is { IsFinal: true } && !IsUnbuyableId(n.Id)))
+            // «Mejorar Arrogancia» pide la Arrogancia que vende Mayhem (126697), no la de la Grieta (6697), que se llama igual.
+            .Select(n => (Id: data.ShopId(n.Id), n.Name))
             .Where(n => n.Name.Length >= 4)
             .DistinctBy(n => n.Name)
             .OrderByDescending(n => n.Name.Length)

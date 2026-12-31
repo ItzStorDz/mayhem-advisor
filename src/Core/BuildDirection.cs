@@ -143,7 +143,7 @@ public sealed partial class Advisor
         double baseRate = stats.ChampionBase(champion);
         int champGames = stats.Global.For(champion)?.Games ?? 0;
         var items = Data.Items.Values
-            .Where(i => i.IsFinal && i.InStore && i.Id < 10000 && !i.IsBoots && !Owns(myItems, i.Id) && stats.SeenInMayhem(i.Id)
+            .Where(i => i.IsFinal && Data.IsSold(i) && !i.IsBoots && !Owns(myItems, i.Id) && stats.SeenInMayhem(i.Id)
                         && !stats.Links.IsReward(i.Id) && !OffRoleSupportItem(i, champion) && !ConflictsWithOwned(i, myItems) && BuildDirections.Fits(i, kind))
             .Select(i => (Item: i, G: stats.GlobalItem(champion, i.Id)))
             .OrderByDescending(x => x.G?.WinRate is not null && stats.Global.For(champion) is { } b && b.GamesWith(x.G) >= 100)

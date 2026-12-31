@@ -104,6 +104,8 @@ public sealed class StatsStore
     public AugmentBuilds AramkitBuilds { get; set; } = new();
     /// <summary>Para qué sirve el kit de cada campeón (campeones-kit.json): on-hit, velocidad de ataque, escalado…</summary>
     public ChampionKits Kits { get; set; } = new();
+    /// <summary>Qué se compra según lo que llevas, tus aumentos y el rival, aprendido de estas partidas. Null con pocas.</summary>
+    public BuyModel? Buys { get; private set; }
     /// <summary>Mínimo de partidas de un campeón con un aumento para usar la cifra de todos los jugadores.</summary>
     const int MinGlobalGames = 30;
 
@@ -123,6 +125,7 @@ public sealed class StatsStore
         }
         if (records.Count == 0) return store;
 
+        var every = records;
         // Los aumentos cambian cada parche: si hay suficientes partidas del parche más nuevo, usamos solo esas.
         var byPatch = records.GroupBy(r => PatchOf(r.Version)).OrderByDescending(g => g.Key, PatchComparer.Instance).ToList();
         if (byPatch.Count > 0 && byPatch[0].Count() >= 1500)
@@ -143,6 +146,8 @@ public sealed class StatsStore
 
         // 2.ª pasada: victorias por aumento/objeto/habilidades, también según el tipo de equipo enemigo.
         foreach (var r in records) store.Add(r);
+        // Lo que se compra cambia poco entre parches: aquí cuentan todas.
+        store.Buys = BuyModel.Train(every, data, c => store.MagicShare(c) ?? 0.5);
         return store;
     }
 

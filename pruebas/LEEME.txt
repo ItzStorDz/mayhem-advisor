@@ -151,3 +151,9 @@ medir-dano-enemigo.py  Compara, con tus partidas guardadas, formas de calcular e
                     contra el daño real.  python pruebas\medir-dano-enemigo.py "%LOCALAPPDATA%\MayhemAdvisor"
 
 simulador-partida necesita una captura del juego llamada fondo-partida.png junto al .exe (no va en el repositorio).
+
+EVAL_STATS (evaluar-objetos, auditar-objetos, auditar-campeones)
+                    Partidas .jsonl de las que aprende BuyModel (mínimo 800), como en el PC de cada usuario. Sin ella se prueba
+                    la app SIN lo aprendido. Las del examen (nube.jsonl) tienen que ser POSTERIORES a estas, o hace trampa.
+                    Referencia 2026-12-30 (5.000 + 1.500 partidas, «de lo comprado», 0/1/2/3 objetos): 62,5 / 60,8 / 56,7 / 47,4;
+                    auditar-objetos: 11 partidas con 2+ cambios de plan y 4 ventas de lo recomendado (2.272 partidas).
