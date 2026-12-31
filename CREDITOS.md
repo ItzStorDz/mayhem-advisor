@@ -19,6 +19,8 @@ Los datos viajan con la app, en la carpeta [`datos`](datos). La atribución est�
 
 - **Coreano (한국어)**: Morang0820 (pull request n.º 3, noviembre de 2026): interfaz de la app, del panel y de la
   selección de campeón, y los textos que genera la app.
+- **Vietnamita (lector de cartas)**: Dyllo (phongdolly, pull request n.º 4, diciembre de 2026): nombres con «đ» y
+  marcas de tono, tolerancia a los errores del lector y cartas que cambian sin leerse su nombre nuevo.
 
 ## Tus partidas
 
