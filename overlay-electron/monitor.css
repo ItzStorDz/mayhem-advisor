@@ -1,0 +1,21 @@
+/* Ventana aparte (monitor.html): el panel ocupa toda la ventana y las notas de las cartas van arriba, en fila. */
+body.monitor { background: #0b0e14; pointer-events: auto; display: flex; flex-direction: column; }
+.monitor .side { position: static; width: 100%; flex: 1; min-height: 0; border: 0; border-radius: 0; box-shadow: none; background: transparent; }
+.monitor .side.hidden { opacity: 1; transform: none; }
+.monitor .pn-body { flex: 1; min-height: 0; max-height: none; overflow-y: auto; }
+.monitor .pn-body::-webkit-scrollbar { width: 8px; }
+.monitor .pn-body::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, .18); border-radius: 99px; }
+.monitor .pn-head b { white-space: nowrap; }
+.monitor .pn-tab, .monitor .pn-more, .monitor .pn-link, .monitor .pn-keep, .monitor .pn-chip { cursor: pointer; }
+
+/* Ancha: Compra, Adaptar y Aumentos a la vez, en columnas. */
+.monitor .pn-cols { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 22px; align-items: start; }
+.monitor .pn-cols > section + section { border-left: 1px solid rgba(255, 255, 255, .07); padding-left: 22px; }
+.monitor .pn-cols h3 { font-size: 13px; font-weight: 800; color: var(--gold-2); margin-bottom: 10px; }
+
+.monitor .pn-wait { flex: 1; display: grid; place-content: center; justify-items: center; gap: 12px; padding: 24px; text-align: center; font-size: 14px; line-height: 1.5; color: var(--muted); }
+.monitor .pn-wait .pn-logo { width: 44px; height: 44px; font-size: 22px; }
+
+/* Las notas de las cartas que tienes en pantalla: aquí no hay carta debajo, van en fila. */
+.monitor #cards:not(:empty) { display: flex; flex-wrap: wrap; gap: 10px; padding: 27px 12px 4px; } /* arriba asoma «Nota más alta» */
+.monitor .aug, .monitor .aug.enter { position: static; transform: none; flex: 1 1 200px; width: auto; animation: none; }

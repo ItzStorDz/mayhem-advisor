@@ -57,6 +57,26 @@ public sealed class ElectronBridge : IDisposable
         return null;
     }
 
+    /// <summary>Ajustes → «Sin aceleración gráfica»: el panel se dibuja con el procesador.</summary>
+    public bool NoGpu { get; set; }
+
+    /// <summary>Cierra Electron y lo abre otra vez (para aplicar <see cref="NoGpu"/>); sigue por donde iba.</summary>
+    public void Restart()
+    {
+        lock (_gate)
+        {
+            if (_disposed) return;
+            if (_writer is not null) Write("{\"type\":\"quit\"}");
+            StopProcess();
+            ClosePipe();
+            _process?.Dispose();
+            _process = null; // cerrado a propósito: que no se apunte como «se cerró solo»
+            _starts = 0; // no es un fallo: no cuenta para rendirse
+            _nextStart = DateTime.MinValue;
+            EnsureStarted();
+        }
+    }
+
     public void Send(object message)
     {
         var line = JsonSerializer.Serialize(message, Json);
@@ -129,6 +149,7 @@ public sealed class ElectronBridge : IDisposable
             var info = new ProcessStartInfo(_exe) { WorkingDirectory = _appDir, UseShellExecute = false, CreateNoWindow = true };
             info.ArgumentList.Add(_appDir);
             info.ArgumentList.Add($"--mayhem-pipe={name}");
+            if (NoGpu) info.ArgumentList.Add("--mayhem-sin-gpu");
             // Las imágenes guardadas en el PC (MayhemAdvisor.Core.IconCache): el panel las lee de ahí.
             info.Environment["MAYHEM_ICON_DIR"] = MayhemAdvisor.Core.IconCache.Dir;
             info.Environment["MAYHEM_ICON_SEED"] = MayhemAdvisor.Core.IconCache.SeedDir;

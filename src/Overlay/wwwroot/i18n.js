@@ -42,7 +42,7 @@ window.I18N = {
       rarP: "PRISMÁTICO", rarG: "OURO", rarS: "PRATA", withChamp: (g, c) => `${g} partidas com ${c}`,
       "augs.tipTitle": "NA PARTIDA", "augs.tip": "Quando suas cartas aparecerem, o painel mostra estes mesmos aprimoramentos da raridade que saiu e avisa se algum deles está nas suas cartas.",
       "set.game": "PARTIDA", "set.accept": "Aceitar partida automaticamente", "set.acceptSub": "Quando aparecer “Partida encontrada!”, o app clica em Aceitar por você.",
-      "set.only": "Só partidas de ARAM: Desordem", "set.onlySub": "As outras filas você mesmo aceita.", "set.panel": "Mostrar painel na partida", "set.panelSub": "Compras, Adaptar e os melhores aprimoramentos dentro do jogo.",
+      "set.only": "Só partidas de ARAM: Desordem", "set.onlySub": "As outras filas você mesmo aceita.", "set.noGpu": "Sem aceleração gráfica", "set.noGpuSub": "Ative só se o painel piscar ou aparecer preto. Nesta janela, vale ao reabri-la.", "set.monitor": "Janela para outro monitor", "set.monitorSub": "A build ao vivo em uma janela separada. Abre em cada partida e lembra o lugar.", "set.panel": "Mostrar painel na partida", "set.panelSub": "Compras, Adaptar e os melhores aprimoramentos dentro do jogo.",
       "set.shop": "Enviar a build para a loja do jogo", "set.shopSub": "Na seleção de campeões, a build do app (e o que trocar contra dano mágico ou físico) é salva nas builds recomendadas da loja.",
       "set.augTab": "Ir para “Aprimoramentos” quando as cartas aparecerem", "set.augTabSub": "O painel mostra os melhores dessa raridade e volta sozinho quando você escolhe.",
       "set.startup": "Iniciar com o Windows", "set.startupSub": "Abre sozinho quando o PC liga e fica ao lado do relógio.", "set.data": "DADOS",
@@ -99,7 +99,7 @@ window.I18N = {
       rarP: "PRISMATIQUE", rarG: "OR", rarS: "ARGENT", withChamp: (g, c) => `${g} parties avec ${c}`,
       "augs.tipTitle": "EN PARTIE", "augs.tip": "Quand vos cartes apparaissent, le panneau montre ces mêmes optimisations pour la rareté proposée et vous prévient si l'une d'elles est dans vos cartes.",
       "set.game": "PARTIE", "set.accept": "Accepter les parties automatiquement", "set.acceptSub": "Quand « Partie trouvée ! » apparaît, l'app clique sur Accepter pour vous.",
-      "set.only": "Seulement les parties d'ARAM du chaos", "set.onlySub": "Vous acceptez vous-même les autres files.", "set.panel": "Afficher le panneau en jeu", "set.panelSub": "Achats, Adapter et meilleures optimisations dans le jeu.",
+      "set.only": "Seulement les parties d'ARAM du chaos", "set.onlySub": "Vous acceptez vous-même les autres files.", "set.noGpu": "Sans accélération graphique", "set.noGpuSub": "À activer seulement si le panneau clignote ou reste noir. Pour cette fenêtre, il faut la rouvrir.", "set.monitor": "Fenêtre pour un autre écran", "set.monitorSub": "Le build en direct dans une fenêtre à part. Elle s'ouvre à chaque partie et retient sa place.", "set.panel": "Afficher le panneau en jeu", "set.panelSub": "Achats, Adapter et meilleures optimisations dans le jeu.",
       "set.shop": "Envoyer la build à la boutique du jeu", "set.shopSub": "Pendant la sélection des champions, la build de l'app (et quoi changer contre les dégâts magiques ou physiques) est enregistrée dans les builds recommandées de la boutique.",
       "set.augTab": "Passer à « Optimisations » quand les cartes apparaissent", "set.augTabSub": "Le panneau montre les meilleures de cette rareté et revient tout seul après votre choix.",
       "set.startup": "Lancer avec Windows", "set.startupSub": "S'ouvre au démarrage du PC et reste à côté de l'horloge.", "set.data": "DONNÉES",
@@ -156,7 +156,7 @@ window.I18N = {
       rarP: "PRISMATISCH", rarG: "GOLD", rarS: "SILBER", withChamp: (g, c) => `${g} Spiele mit ${c}`,
       "augs.tipTitle": "IM SPIEL", "augs.tip": "Wenn deine Karten erscheinen, zeigt das Panel genau diese Augmentierungen der jeweiligen Seltenheit und sagt dir, ob eine davon in deinen Karten ist.",
       "set.game": "SPIEL", "set.accept": "Spiele automatisch annehmen", "set.acceptSub": "Wenn „Spiel gefunden!“ erscheint, klickt die App für dich auf Annehmen.",
-      "set.only": "Nur ARAM: Chaos-Spiele", "set.onlySub": "Andere Warteschlangen nimmst du selbst an.", "set.panel": "Panel im Spiel anzeigen", "set.panelSub": "Kaufen, Anpassen und die besten Augmentierungen direkt im Spiel.",
+      "set.only": "Nur ARAM: Chaos-Spiele", "set.onlySub": "Andere Warteschlangen nimmst du selbst an.", "set.noGpu": "Ohne Grafikbeschleunigung", "set.noGpuSub": "Nur einschalten, wenn das Panel flackert oder schwarz bleibt. Dieses Fenster übernimmt es beim nächsten Öffnen.", "set.monitor": "Fenster für einen anderen Monitor", "set.monitorSub": "Dein Live-Build in einem eigenen Fenster. Es öffnet sich in jedem Spiel und merkt sich seinen Platz.", "set.panel": "Panel im Spiel anzeigen", "set.panelSub": "Kaufen, Anpassen und die besten Augmentierungen direkt im Spiel.",
       "set.shop": "Build an den Shop im Spiel senden", "set.shopSub": "In der Championauswahl wird der Build der App (und was du gegen magischen oder physischen Schaden ändern solltest) bei den empfohlenen Builds im Shop gespeichert.",
       "set.augTab": "Zu „Augmentierungen“ springen, wenn Karten erscheinen", "set.augTabSub": "Das Panel zeigt die besten dieser Seltenheit und springt nach deiner Wahl von selbst zurück.",
       "set.startup": "Mit Windows starten", "set.startupSub": "Öffnet sich beim Start des PCs und bleibt neben der Uhr.", "set.data": "DATEN",
@@ -213,7 +213,7 @@ window.I18N = {
       rarP: "KIM CƯƠNG", rarG: "VÀNG", rarS: "BẠC", withChamp: (g, c) => `${g} trận với ${c}`,
       "augs.tipTitle": "TRONG TRẬN", "augs.tip": "Khi thẻ Nâng Cấp hiện ra, bảng sẽ cho bạn xem chính những Nâng Cấp này theo độ hiếm đó và báo nếu có cái nào nằm trong thẻ của bạn.",
       "set.game": "TRẬN ĐẤU", "set.accept": "Tự động chấp nhận trận", "set.acceptSub": "Khi hiện “Đã tìm thấy trận!”, app sẽ bấm Chấp nhận giúp bạn.",
-      "set.only": "Chỉ trận ARAM: Hỗn Loạn", "set.onlySub": "Các hàng chờ khác bạn tự chấp nhận.", "set.panel": "Hiện bảng trong trận", "set.panelSub": "Mua đồ, Thích ứng và Nâng Cấp tốt nhất ngay trong game.",
+      "set.only": "Chỉ trận ARAM: Hỗn Loạn", "set.onlySub": "Các hàng chờ khác bạn tự chấp nhận.", "set.noGpu": "Không dùng tăng tốc đồ họa", "set.noGpuSub": "Chỉ bật nếu bảng nhấp nháy hoặc bị đen. Cửa sổ này áp dụng khi mở lại.", "set.monitor": "Cửa sổ cho màn hình khác", "set.monitorSub": "Build trực tiếp trong một cửa sổ riêng. Tự mở mỗi trận và nhớ vị trí.", "set.panel": "Hiện bảng trong trận", "set.panelSub": "Mua đồ, Thích ứng và Nâng Cấp tốt nhất ngay trong game.",
       "set.shop": "Gửi build vào cửa hàng trong game", "set.shopSub": "Khi chọn tướng, build của app (và nên đổi gì khi gặp sát thương phép hoặc vật lý) được lưu vào build đề xuất của cửa hàng.",
       "set.augTab": "Chuyển sang “Nâng Cấp” khi thẻ hiện ra", "set.augTabSub": "Bảng hiện những cái tốt nhất của độ hiếm đó và tự quay lại khi bạn chọn xong.",
       "set.startup": "Khởi động cùng Windows", "set.startupSub": "Tự mở khi bật máy và nằm cạnh đồng hồ.", "set.data": "DỮ LIỆU",
@@ -270,7 +270,7 @@ window.I18N = {
       rarP: "프리즈매틱", rarG: "골드", rarS: "실버", withChamp: (g, c) => `${c} ${g}판`,
       "augs.tipTitle": "게임 중", "augs.tip": "증강 카드가 나타나면 패널에서 해당 등급의 증강이 표시되며 카드 중 어떤 것이 있는지 알려줍니다.",
       "set.game": "게임", "set.accept": "대전 자동 수락", "set.acceptSub": "\"대전 성사!\"가 나타나면 앱이 자동으로 수락합니다.",
-      "set.only": "무작위 총력전만", "set.onlySub": "다른 큐는 직접 수락하세요.", "set.panel": "게임 중 패널 표시", "set.panelSub": "구매, 적응, 최고 증강을 게임 중에 표시합니다.",
+      "set.only": "무작위 총력전만", "set.onlySub": "다른 큐는 직접 수락하세요.", "set.noGpu": "그래픽 가속 사용 안 함", "set.noGpuSub": "패널이 깜박이거나 검게 나올 때만 켜세요. 이 창은 다시 열면 적용됩니다.", "set.monitor": "다른 모니터용 창", "set.monitorSub": "실시간 빌드를 별도의 창에 표시합니다. 매 게임 자동으로 열리고 위치를 기억합니다.", "set.panel": "게임 중 패널 표시", "set.panelSub": "구매, 적응, 최고 증강을 게임 중에 표시합니다.",
       "set.shop": "게임 상점에 빌드 전송", "set.shopSub": "챔피언 선택 화면에서 앱 빌드(마법/물리 피해 대응 교체 포함)가 상점 추천 빌드에 저장됩니다.",
       "set.augTab": "증강 카드가 나타나면 \"증강\" 탭으로 이동", "set.augTabSub": "패널에서 해당 등급의 최고 증강을 표시하고 선택 후 자동으로 돌아옵니다.",
       "set.startup": "Windows 시작 시 실행", "set.startupSub": "PC 시작 시 자동 실행되며 시계 옆에 표시됩니다.", "set.data": "데이터",
@@ -307,6 +307,7 @@ window.I18N = {
   // ── Pestaña «Partidas» (partidas.js) ──
   GT: {
     pt: {
+      p_today: "Hoje", p_week: "7 dias", p_month: "30 dias", p_all: "Todas", summary: "RESUMO", noPeriod: "Nenhuma partida nesses dias.", bestPeriod: "SUA MELHOR PARTIDA",
       title: "Partidas", today: "PARTIDAS DE HOJE", noToday: "Você ainda não jogou ARAM: Desordem hoje.", list: "SUAS PARTIDAS",
       wr: "de vitórias", played: m => `${m} min jogados`, kda: "KDA médio", dmg: "Dano médio", score: "Pontuação média",
       scoreSub: "de 0 a 100 contra os 10 jogadores", best: "SUA MELHOR PARTIDA DE HOJE", champsToday: "CAMPEÕES DE HOJE",
@@ -329,6 +330,7 @@ window.I18N = {
       gameWord: "partida", w: "V", l: "D",
     },
     fr: {
+      p_today: "Aujourd'hui", p_week: "7 jours", p_month: "30 jours", p_all: "Toutes", summary: "RÉSUMÉ", noPeriod: "Aucune partie sur ces jours.", bestPeriod: "VOTRE MEILLEURE PARTIE",
       title: "Parties", today: "PARTIES DU JOUR", noToday: "Vous n'avez pas encore joué en ARAM du chaos aujourd'hui.", list: "VOS PARTIES",
       wr: "de victoires", played: m => `${m} min jouées`, kda: "KDA moyen", dmg: "Dégâts moyens", score: "Score moyen",
       scoreSub: "de 0 à 100 face aux 10 joueurs", best: "VOTRE MEILLEURE PARTIE DU JOUR", champsToday: "CHAMPIONS DU JOUR",
@@ -351,6 +353,7 @@ window.I18N = {
       gameWord: "partie", w: "V", l: "D",
     },
     de: {
+      p_today: "Heute", p_week: "7 Tage", p_month: "30 Tage", p_all: "Alle", summary: "ÜBERSICHT", noPeriod: "Keine Spiele in diesen Tagen.", bestPeriod: "DEIN BESTES SPIEL",
       title: "Spiele", today: "SPIELE VON HEUTE", noToday: "Du hast heute noch kein ARAM: Chaos gespielt.", list: "DEINE SPIELE",
       wr: "Siegesrate", played: m => `${m} Min. gespielt`, kda: "Ø KDA", dmg: "Ø Schaden", score: "Ø Wertung",
       scoreSub: "0 bis 100 im Vergleich zu allen 10 Spielern", best: "DEIN BESTES SPIEL HEUTE", champsToday: "CHAMPIONS VON HEUTE",
@@ -373,6 +376,7 @@ window.I18N = {
       gameWord: "Spiel", w: "S", l: "N",
     },
     vi: {
+      p_today: "Hôm nay", p_week: "7 ngày", p_month: "30 ngày", p_all: "Tất cả", summary: "TỔNG KẾT", noPeriod: "Không có trận nào trong những ngày này.", bestPeriod: "TRẬN HAY NHẤT CỦA BẠN",
       title: "Trận đấu", today: "TRẬN HÔM NAY", noToday: "Hôm nay bạn chưa chơi ARAM: Hỗn Loạn.", list: "CÁC TRẬN CỦA BẠN",
       wr: "tỉ lệ thắng", played: m => `đã chơi ${m} phút`, kda: "KDA trung bình", dmg: "Sát thương trung bình", score: "Điểm trung bình",
       scoreSub: "từ 0 đến 100 so với cả 10 người chơi", best: "TRẬN HAY NHẤT HÔM NAY", champsToday: "TƯỚNG HÔM NAY",
@@ -395,6 +399,7 @@ window.I18N = {
       gameWord: "trận", w: "T", l: "B",
     },
     ko: {
+      p_today: "오늘", p_week: "7일", p_month: "30일", p_all: "전체", summary: "요약", noPeriod: "이 기간에 플레이한 게임이 없습니다.", bestPeriod: "최고의 게임",
       title: "전적", today: "오늘의 전적", noToday: "오늘 아직 무작위 총력전을 플레이하지 않았습니다.", list: "내 전적",
       wr: "승률", played: m => `${m}분 플레이`, kda: "평균 KDA", dmg: "평균 피해", score: "평균 점수",
       scoreSub: "0-100, 10명 중 순위 기준", best: "오늘 최고 전적", champsToday: "오늘의 챔피언",

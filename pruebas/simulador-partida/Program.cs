@@ -269,6 +269,19 @@ static class P
             int before = Count("Clic en el botón del panel");
             await Click("next"); Shot($"{lang}-2-otra-opcion");
             await Click("tab", "adaptar"); Shot($"{lang}-3-adaptar");
+            // «Ponerlo en mi build» (1.9.11): la app lo mete en la build y otro clic lo quita.
+            if (Button("adapt") is not null)
+            {
+                // El mismo botón («nuevo:viejo») pone y quita: se apunta cuál es, que puede haber más de uno.
+                var adaptId = System.Text.RegularExpressions.Regex.Match(LogText().Split('\n').Last(l => l.Contains("DEBUG botones:")), @"adapt:(\d+)").Groups[1].Value;
+                await Click("adapt", adaptId);
+                Note(await WaitLog("Adaptar: en la build", 5_000) ? "«Ponerlo en mi build»: la app lo recibió" : "FALLO: «Ponerlo en mi build» no llegó a la app");
+                await Task.Delay(2500); Shot($"{lang}-3b-puesto-en-la-build");
+                await Click("adapt", adaptId);
+                Note(await WaitLog("Adaptar: fuera de la build", 5_000) ? "«Volver a…»: quitado de la build" : "FALLO: «Volver a…» no llegó a la app");
+                await Task.Delay(2500);
+            }
+            else Note("(en «Adaptar» no hay ningún cambio que poner en la build)");
             await Click("details"); Shot($"{lang}-4-adaptar-mas");
             await Click("scroll", "up"); await Task.Delay(500);
             // Rueda del ratón encima del panel: el programa la ve con su gancho y el panel se desplaza.
@@ -398,29 +411,42 @@ static class P
             Note(await WaitLog(CardsEn ? "clic en Pandora" : "clic en Caja de Pandora", 5000) ? "clic bajo en la carta: cuenta como elegir" : "FALLO: el clic bajo en la carta no contó");
             await Task.Delay(8000);
 
+            // «Más daño con tus aumentos» (1.9.11): ya llevas Fuerza Bruta, que tiene fórmula, así que sale en «Adaptar».
+            await Click("tab", "adaptar"); await Task.Delay(1500); Shot($"{lang}-8a-mas-dano");
+            string adaptText = ""; try { adaptText = File.ReadAllText(Path.Combine(Out, "overlay.txt")); } catch { }
+            Note(System.Text.RegularExpressions.Regex.IsMatch(adaptText, @"\+\d+ ?%|×\d") ? "«Adaptar»: sale con qué objetos hacen más daño tus aumentos" : "FALLO: «Adaptar» no enseña los objetos de tus aumentos de daño");
+            // La × del panel (1.9.11): se quita y ya no publica botones; las cartas se siguen leyendo (lo que viene ahora).
+            await Click("hidePanel"); await Task.Delay(1500);
+            Note(Count("Panel oculto por esta partida") > 0 && Button("panel") is null ? "× del panel: oculto" : "FALLO: la × no ocultó el panel");
+            Shot($"{lang}-8b-panel-oculto");
+
             // Partida de Rammus (2026-10-28): eliges la del centro, durante la animación se lee un nombre suelto más arriba
             // en esa columna, y luego haces clics abajo en el centro (subir habilidades). Antes se perdía la elección.
-            Cards = CardsEn ? ["Shrink Ray", "Armored Impact", "Long Range"] : ["Rayo Encogedor", "Impacto Blindado", "De Largo Alcance"];
-            seen = Count("Cartas en pantalla"); Game.Invalidate(); Game.Update();
-            t0.Restart(); while (Count("Cartas en pantalla") == seen && t0.ElapsedMilliseconds < 10_000) await Task.Delay(20);
-            await Task.Delay(800); await Front();
-            int picksBefore = Count("Aumento elegido");
-            int goliat = Count(CardsEn ? "clic en Armored Impact" : "clic en Impacto Blindado");
-            SetCursorPos((int)(b.Width * 0.5), (int)(b.Height * 0.45)); await Task.Delay(150);
-            mouse_event(0x02, 0, 0, 0, IntPtr.Zero); await Task.Delay(40); mouse_event(0x04, 0, 0, 0, IntPtr.Zero);
-            Stray = CardsEn ? "Locomotive" : "Locomotora"; Game.Invalidate(); Game.Update(); await Task.Delay(700);
-            Cards = null; Game.Invalidate(); Game.Update(); await Task.Delay(500);
-            Stray = null; Game.Invalidate(); Game.Update();
-            for (int k = 0; k < 3; k++)
+            // Con la animación más corta y más larga: según el momento se perdía o no (1.9.11).
+            foreach (int strayMs in new[] { 700, 350, 1300 })
             {
-                SetCursorPos((int)(b.Width * (0.47 + k * 0.02)), (int)(b.Height * 0.89)); await Task.Delay(120);
-                mouse_event(0x02, 0, 0, 0, IntPtr.Zero); await Task.Delay(40); mouse_event(0x04, 0, 0, 0, IntPtr.Zero); await Task.Delay(300);
+                Cards = CardsEn ? ["Shrink Ray", "Armored Impact", "Long Range"] : ["Rayo Encogedor", "Impacto Blindado", "De Largo Alcance"];
+                seen = Count("Cartas en pantalla"); Game.Invalidate(); Game.Update();
+                t0.Restart(); while (Count("Cartas en pantalla") == seen && t0.ElapsedMilliseconds < 10_000) await Task.Delay(20);
+                await Task.Delay(800); await Front();
+                int picksBefore = Count("Aumento elegido");
+                int goliat = Count(CardsEn ? "clic en Armored Impact" : "clic en Impacto Blindado");
+                SetCursorPos((int)(b.Width * 0.5), (int)(b.Height * 0.45)); await Task.Delay(150);
+                mouse_event(0x02, 0, 0, 0, IntPtr.Zero); await Task.Delay(40); mouse_event(0x04, 0, 0, 0, IntPtr.Zero);
+                Stray = CardsEn ? "Locomotive" : "Locomotora"; Game.Invalidate(); Game.Update(); await Task.Delay(strayMs);
+                Cards = null; Game.Invalidate(); Game.Update(); await Task.Delay(500);
+                Stray = null; Game.Invalidate(); Game.Update();
+                for (int k = 0; k < 3; k++)
+                {
+                    SetCursorPos((int)(b.Width * (0.47 + k * 0.02)), (int)(b.Height * 0.89)); await Task.Delay(120);
+                    mouse_event(0x02, 0, 0, 0, IntPtr.Zero); await Task.Delay(40); mouse_event(0x04, 0, 0, 0, IntPtr.Zero); await Task.Delay(300);
+                }
+                var tg = Stopwatch.StartNew();
+                while (Count(CardsEn ? "clic en Armored Impact" : "clic en Impacto Blindado") == goliat && tg.ElapsedMilliseconds < 8000) await Task.Delay(50);
+                Note(Count(CardsEn ? "clic en Armored Impact" : "clic en Impacto Blindado") > goliat ? $"Rammus: ({strayMs} ms) elegir con un nombre suelto en la animación cuenta" : $"FALLO: Rammus: ({strayMs} ms) la elección se perdió");
+                await Task.Delay(8000);
+                if (strayMs == 700) Note(Count("Aumento elegido") > picksBefore ? "Rammus: el aumento se apuntó" : "FALLO: Rammus: el aumento no se apuntó");
             }
-            var tg = Stopwatch.StartNew();
-            while (Count(CardsEn ? "clic en Armored Impact" : "clic en Impacto Blindado") == goliat && tg.ElapsedMilliseconds < 8000) await Task.Delay(50);
-            Note(Count(CardsEn ? "clic en Armored Impact" : "clic en Impacto Blindado") > goliat ? "Rammus: elegir con un nombre suelto en la animación cuenta" : "FALLO: Rammus: la elección se perdió");
-            await Task.Delay(8000);
-            Note(Count("Aumento elegido") > picksBefore ? "Rammus: el aumento se apuntó" : "FALLO: Rammus: el aumento no se apuntó");
 
             // Garen (2026-10-28): eliges «Plan de Escape» y al momento salen otras 3 cartas en el mismo sitio (HEAVY/POWER/THRASH).
             Cards = ["Alma Infernal", "Plan de Escape", "Fuego Zorruno"];

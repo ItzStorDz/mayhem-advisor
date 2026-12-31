@@ -161,7 +161,13 @@ public sealed record Advice(
     ItemInfo? MakeRoom = null,
     (ItemInfo Part, ItemInfo For)? EarlyPart = null,
     ItemInfo? Elixir = null,
-    ItemInfo? StatBonus = null);
+    ItemInfo? StatBonus = null,
+    IReadOnlyList<DamageTip>? DamageTips = null);
+
+/// <summary>Con qué objetos hace más daño uno de tus aumentos (<see cref="AugmentDamage"/>).</summary>
+/// <param name="Items">De mejor a peor: cuánto le sube el daño (0,5 = un 50 %) y si ya está en tu build.</param>
+/// <param name="Replace">El objeto de tu build que menos pesa, por si quieres poner el primero en su sitio (null si alguno ya está).</param>
+public sealed record DamageTip(Augment Augment, IReadOnlyList<(ItemInfo Item, double Gain, bool InBuild)> Items, ItemInfo? Replace);
 
 /// <summary>
 /// Una build que se juega con tu campeón (selector del panel): cuánta gente la juega (0-1), cuánto gana (0-100), sus
@@ -295,14 +301,17 @@ public sealed partial class Advisor(StatsStore stats)
                         IReadOnlyList<Augment> myAugments, double gold, IReadOnlyDictionary<string, IReadOnlyList<Augment>>? enemyAugments = null,
                         IReadOnlySet<int>? keep = null, GamePhase phase = GamePhase.Mid,
                         IReadOnlyDictionary<string, (int Kills, int Deaths)>? enemyScores = null, double critChance = 0,
-                        string? lockedStyle = null)
+                        string? lockedStyle = null, IReadOnlyDictionary<int, int>? adapted = null)
     {
         keep ??= new HashSet<int>();
+        // Lo que pusiste tú en la build desde «Adaptar», una vez comprado, tampoco se manda vender.
+        if (adapted is { Count: > 0 }) keep = keep.Concat(adapted.Keys.Where(myItems.Contains)).ToHashSet();
         _critCapped = critChance >= CritCap;
         var profile = EnemyProfile.Build(enemies, stats, enemyAugments, enemyScores);
         SetQuestItems(myAugments);
         _tankBuild = TankShare(myChampion, myItems, myAugments) >= 0.6;
-        (_apShare, _, _fromItems) = BuildProfile(myChampion, myItems, myAugments);
+        (_apShare, _abilityShare, _fromItems) = BuildProfile(myChampion, myItems, myAugments);
+        _mineItems = myItems.Select(Data.Item).OfType<ItemInfo>().Where(i => i.IsFinal).ToList();
         _style = StyleFor(myChampion, myAugments);
         bool iAmMagic = PlaysMagic(myChampion, myItems, myAugments);
         // Otro estilo por tus aumentos: de él sale si vas de daño mágico, físico o de tanque. Si tus objetos ya decidieron
@@ -352,6 +361,7 @@ public sealed partial class Advisor(StatsStore stats)
 
         // Los que ya estás haciendo (tienes parte de sus componentes) suben un poco según lo avanzados que van.
         scored = scored.Select(a => InBuilding(a, myItems)).ToList();
+        var mustHave = Adapt(scored, adapted, myChampion, myItems, profile, myAugments, iAmMagic);
         var ranked = scored.Where(a => !a.Item.IsBoots).OrderByDescending(a => a.Score).ToList();
 
         // Con las 6 casillas llenas solo puedes terminar lo que ya estás haciendo (los componentes dejan sitio) o vender.
@@ -409,7 +419,7 @@ public sealed partial class Advisor(StatsStore stats)
         // las compra en toda la partida.
         bool firstItemDone = myItems.Any(id => Data.Item(id) is { IsFinal: true, IsBoots: false, PriceTotal: >= FirstItemGold } i
                                                && !i.Has("Consumable") && !i.Has("Trinket"));
-        var fullBuild = FullBuild(myChampion, myItems, ranked, boots, profile, myAugments, iAmMagic, swap?.Sell);
+        var fullBuild = FullBuild(myChampion, myItems, ranked, boots, profile, myAugments, iAmMagic, swap?.Sell, mustHave);
         // La primera opción tiene que ser de tu build completa. Con una casilla libre y un objeto contra el enemigo que hace
         // falta (Presagio de Randuin contra 4+ objetos de crítico), la build ponía el Presagio y la siguiente compra decía
         // Corazón de Acero (61 casos en pruebas/auditar-objetos, casi todos tanques con 4 objetos).
@@ -435,14 +445,41 @@ public sealed partial class Advisor(StatsStore stats)
         var skills = CommonSkills(myChampion) ?? (stats.BestSkills(myChampion) is { } s ? new SkillAdvice(s.MaxOrder, s.Start, s.Rate, s.Games) : null);
         // Objetos empezados que no son la siguiente compra: el overlay ofrece "me quedo con este".
         var building = ranked.Where(a => a.InProgress && a.Item.Id != next?.Item.Id).Take(2).ToList();
-        var plan = Plan(myChampion, myItems, enemies, profile, myAugments, iAmMagic, ranked, fullBuild);
+        var plan = Plan(myChampion, myItems, enemies, profile, myAugments, iAmMagic, ranked, fullBuild, adapted);
         // Con el inventario lleno de objetos y oro de sobra: un elixir de tu tipo de build (Mayhem tiene los tres en la tienda)
         // o «Estadística adicional». Lo pidió un jugador («potion selection would be great», 2026-11-08). Es una sugerencia:
         // no hay datos de quién compra elixires.
         var spare = full && gold >= ElixirGold ? Data.Item(_tankBuild ? ElixirOfIron : iAmMagic ? ElixirOfSorcery : ElixirOfWrath) : null;
         return new Advice(profile, items, boots, next, skills, myAugments, swap, full, fullBuild, building, plan,
             Direction(myChampion, myItems, myAugments), phase, StyleOptions(myChampion, myItems), StyleSource(myChampion, myAugments),
-            makeRoom, EarlyTear(fullBuild, myItems), spare, gold >= StatBonusGold && full ? Data.Item(StatBonus) : null);
+            makeRoom, EarlyTear(fullBuild, myItems), spare, gold >= StatBonusGold && full ? Data.Item(StatBonus) : null,
+            DamageTips(myChampion, myItems, myAugments, fullBuild, adapted));
+    }
+
+    /// <summary>Tus aumentos de daño y los objetos que más se lo suben. Los que solo multiplican el daño que ya haces, si no hay otros.</summary>
+    List<DamageTip> DamageTips(string champion, IReadOnlyList<int> myItems, IReadOnlyList<Augment> myAugments, IReadOnlyList<BuildSlot> fullBuild,
+        IReadOnlyDictionary<int, int>? adapted)
+    {
+        var known = myAugments.Where(a => AugmentDamage.Has(a.Id)).DistinctBy(a => a.Id).ToList();
+        var special = known.Where(a => !AugmentDamage.IsGeneric(a.Id)).ToList();
+        var tips = new List<DamageTip>();
+        foreach (var aug in special.Count > 0 ? special : known.Take(1))
+        {
+            var best = DamageItemsFor(aug, champion, myItems, myAugments);
+            if (best.Count == 0) continue;
+            var items = best.Select(b => (b.Item.Item, b.Gain, fullBuild.Any(s => s.Item.Item.Id == b.Item.Item.Id))).ToList();
+            // Sale el que menos nota tiene de los que aún no has comprado: ni las botas, ni lo que pide un aumento, ni lo que pusiste tú.
+            // Y nunca una armadura o resistencia mágica por un objeto que no protege: a un Nasus tanque contra 67 % de daño mágico
+            // se le proponía Filo del Infinito en vez de Fuerza de la Naturaleza (simulador, 1.9.11).
+            static bool Protects(ItemInfo i) => i.Has("Armor") || i.Has("SpellBlock");
+            var weakest = items.Any(i => i.Item3) ? null : fullBuild
+                .Where(s => !s.Owned && !s.Item.InProgress && !s.Item.Item.IsBoots && adapted?.ContainsKey(s.Item.Item.Id) != true
+                    && (!Protects(s.Item.Item) || Protects(items[0].Item))
+                    && !myAugments.Any(a => stats.Links.RequiredBy(a.Id).Contains(s.Item.Item.Id)))
+                .MinBy(s => s.Item.Score)?.Item.Item;
+            tips.Add(new DamageTip(aug, items, weakest));
+        }
+        return tips;
     }
 
     const int TearOfTheGoddess = 3070, ElixirOfIron = 2138, ElixirOfSorcery = 2139, ElixirOfWrath = 2140, StatBonus = 6032;
@@ -503,7 +540,8 @@ public sealed partial class Advisor(StatsStore stats)
 
     /// <summary>Arma el panel "Adaptar build" (ver <see cref="CounterPlan"/>).</summary>
     CounterPlan Plan(string champion, IReadOnlyList<int> myItems, IReadOnlyList<(string Champion, IReadOnlyList<int> Items)> enemies,
-                     EnemyProfile profile, IReadOnlyList<Augment> myAugments, bool iAmMagic, List<ItemAdvice> ranked, List<BuildSlot> recommended)
+                     EnemyProfile profile, IReadOnlyList<Augment> myAugments, bool iAmMagic, List<ItemAdvice> ranked, List<BuildSlot> recommended,
+                     IReadOnlyDictionary<int, int>? adapted = null)
     {
         var threats = enemies.Select(e => new EnemyThreat(Data.ChampionName(e.Champion), EnemyProfile.ChampionMagicShare(e.Champion, e.Items, stats)))
                              .OrderByDescending(t => t.MagicShare).ToList();
@@ -553,6 +591,7 @@ public sealed partial class Advisor(StatsStore stats)
 
         // Build situacional: la recomendada, cambiando lo que haga falta para cubrir las categorías (como mucho 3 cambios).
         var build = recommended.ToList();
+        bool Yours(BuildSlot slot) => adapted?.ContainsKey(slot.Item.Item.Id) == true;
         var changed = new HashSet<int>();
         var replaced = new Dictionary<int, ItemInfo>();
         foreach (var (need, category) in needs.Zip(needs.Select(n => categories.FirstOrDefault(c => c.Title == n.Title))))
@@ -565,13 +604,13 @@ public sealed partial class Advisor(StatsStore stats)
             if (pick is null || build.Any(slot => slot.Item.Item.Id == pick.Item.Id)) continue; // ya está
             double RateOf(ItemInfo item) => category.Items.FirstOrDefault(c => c.Item.Id == item.Id)?.WinRate ?? stats.GlobalItem(champion, item.Id)?.WinRate / 100 ?? 0;
             // Si la build ya cubre esto con un objeto peor de la lista (o sin datos), se cambia por el mejor;
-            // si no lo cubre nada, entra en lugar del objeto que menos aporta. Lo que ya tienes no se toca.
+            // si no lo cubre nada, entra en lugar del objeto que menos aporta. Lo que ya tienes o pusiste tú no se toca.
             int replace = pick.Item.IsBoots
                 ? build.FindIndex(slot => slot.Item.Item.IsBoots && !slot.Owned)
-                : build.FindLastIndex(slot => !slot.Item.Item.IsBoots && !slot.Owned && !changed.Contains(slot.Item.Item.Id)
+                : build.FindLastIndex(slot => !slot.Item.Item.IsBoots && !slot.Owned && !Yours(slot) && !changed.Contains(slot.Item.Item.Id)
                                               && need.Counters(slot.Item.Item) && RateOf(slot.Item.Item) < (pick.WinRate ?? 0) - 0.005);
             if (replace < 0 && !pick.Item.IsBoots && !build.Any(slot => need.Counters(slot.Item.Item)))
-                replace = build.FindLastIndex(slot => !slot.Item.Item.IsBoots && !slot.Owned && !changed.Contains(slot.Item.Item.Id));
+                replace = build.FindLastIndex(slot => !slot.Item.Item.IsBoots && !slot.Owned && !Yours(slot) && !changed.Contains(slot.Item.Item.Id));
             if (replace < 0) continue;
             // No puede chocar con lo que se queda en la build (p. ej. Recordatorio Mortal con Lord Dominik).
             if (build.Where((slot, i) => i != replace).Any(slot => Clash(slot.Item.Item.Id, pick.Item.Id))) continue;
@@ -662,7 +701,8 @@ public sealed partial class Advisor(StatsStore stats)
     /// y lo que ya tienes (lo tuyo solo se cambia si hay algo claramente mejor). Respeta el límite de penetración.
     /// </summary>
     List<BuildSlot> FullBuild(string champion, IReadOnlyList<int> myItems, List<ItemAdvice> ranked, ItemAdvice? boots,
-                              EnemyProfile profile, IReadOnlyList<Augment> myAugments, bool iAmMagic, ItemInfo? sell)
+                              EnemyProfile profile, IReadOnlyList<Augment> myAugments, bool iAmMagic, ItemInfo? sell,
+                              IReadOnlyList<ItemAdvice>? mustHave = null)
     {
         var rates = new Dictionary<int, (double Rate, int Games)>();
         foreach (var r in stats.ItemRates(champion, profile.Mix)) rates.TryAdd(r.Item, (r.Rate, r.Games));
@@ -704,6 +744,15 @@ public sealed partial class Advisor(StatsStore stats)
         }
         if (kept.Count < itemSlots)
             EnsureCounter(champion, picks, candidates, profile, MaxArmorPenItems, []); // aquí tus objetos ya van entre los candidatos (y primero)
+        // Lo que pusiste tú desde «Adaptar» va sí o sí: en el sitio del que choque con él o, si no, del último sin comprar.
+        foreach (var want in mustHave ?? [])
+        {
+            if (picks.Any(p => p.Item.Id == want.Item.Id)) continue;
+            int at = picks.FindIndex(p => !ownedIds.Contains(p.Item.Id) && Clash(p.Item.Id, want.Item.Id));
+            if (at < 0) at = picks.FindLastIndex(p => !ownedIds.Contains(p.Item.Id) && !mustHave!.Any(m => m.Item.Id == p.Item.Id));
+            if (at >= 0) picks[at] = want;
+            else if (picks.Count < itemSlots) picks.Add(want);
+        }
 
         var slots = new List<BuildSlot>();
         if (owned.FirstOrDefault(i => i.IsBoots) is { } myBoots) slots.Add(new BuildSlot(ScoreOwned(myBoots), true));
@@ -742,9 +791,45 @@ public sealed partial class Advisor(StatsStore stats)
         if (StatTags.TriggersOnImmobilize(candidate) && StatTags.TriggersOnImmobilize(mine))
             return new AugmentSynergy(ImmobilizeComboBonus, LF($"combo con «{mine.DisplayName}»: al inmovilizar se activan los dos",
                                                                $"combo with “{mine.DisplayName}”: immobilizing triggers both"));
+        bool Pair(int a, int b) => (candidate.Id == a && mine.Id == b) || (candidate.Id == b && mine.Id == a);
+        if (Pair(EtherealWeapon, MysticPunch))
+            return new AugmentSynergy(EtherealMysticBonus, LF($"combo con «{mine.DisplayName}»: tus habilidades golpean como ataques y se recargan solas",
+                                                              $"combo with “{mine.DisplayName}”: your abilities hit like attacks and recharge themselves"));
+        if (Pair(SteelYourHeart, TankEngine))
+            return new AugmentSynergy(HeartEngineBonus, LF($"combo con «{mine.DisplayName}»: los dos te dan cada vez más vida",
+                                                           $"combo with “{mine.DisplayName}”: both keep raising your health"));
         return null;
     }
     const double UltComboBonus = 0.01, ImmobilizeComboBonus = 0.007;
+    // Los combos que recomiendan las guías (Blitz, nerfplz), medidos el 2026-12-30: 40 parejas, 3.312 jugadores. Juntas suman
+    // +1,95 ± 0,87 puntos sobre lo que valen por separado, y solo dos se confirman en nuestras partidas y en mayhemmeta:
+    // Arma Etérea + Golpe Místico (+13,9 ± 4,6 con 117; +5,2 ± 1,0 con 2.321) y Endurece tu Corazón + Locomotora
+    // (+6,5 ± 2,9 con 288; +1,5 ± 0,6 con 6.405). Se pone lo que dice la muestra grande, algo recortado.
+    const int EtherealWeapon = 1029, MysticPunch = 1058, SteelYourHeart = 1152, TankEngine = 1353;
+    const double EtherealMysticBonus = 0.04, HeartEngineBonus = 0.012;
+
+    /// <summary>
+    /// «Adaptar» → «Ponerlo en mi build»: el objeto nuevo se queda con la nota (el sitio en la lista de compras) del que
+    /// sustituye, y ese sale. Lo que ya compraste o choca con lo tuyo se deja como está.
+    /// </summary>
+    /// <returns>Los que tienen que estar en la build completa.</returns>
+    List<ItemAdvice> Adapt(List<ItemAdvice> scored, IReadOnlyDictionary<int, int>? adapted, string champion, IReadOnlyList<int> myItems,
+                           EnemyProfile profile, IReadOnlyList<Augment> myAugments, bool iAmMagic)
+    {
+        var must = new List<ItemAdvice>();
+        foreach (var (id, replaced) in adapted ?? new Dictionary<int, int>())
+        {
+            if (Data.Item(id) is not { IsBoots: false } item || Owns(myItems, id) || ConflictsWithOwned(item, myItems)) continue;
+            var mine = scored.FirstOrDefault(a => a.Item.Id == id) ?? InBuilding(Score(item, stats.ChampionBase(champion), 0, champion, profile, myAugments, iAmMagic), myItems);
+            var old = scored.FirstOrDefault(a => a.Item.Id == replaced);
+            scored.RemoveAll(a => a.Item.Id == id || a.Item.Id == replaced);
+            mine = mine with { Score = Math.Max(mine.Score, old?.Score ?? mine.Score),
+                Reason = L("lo pusiste tú en la build (Adaptar)", "you put it in your build (Adapt)") + (string.IsNullOrEmpty(mine.Reason) ? "" : " · " + mine.Reason) };
+            scored.Add(mine);
+            must.Add(mine);
+        }
+        return must;
+    }
 
     /// <summary>
     /// Cuánto cuenta «con tu build le va mejor / peor» (<see cref="AugmentBuilds.StyleEffect"/>) en la nota de una carta.
@@ -1201,6 +1286,14 @@ public sealed partial class Advisor(StatsStore stats)
         var wanted = StatTags.ItemCategories(augment.StatList, iAmMagic).ToHashSet();
 
         var required = stats.Links.RequiredBy(augment.Id);
+        // Si se sabe calcular su daño, los objetos que más se lo suben (y el que pide, primero).
+        if (AugmentDamage.Has(augment.Id))
+        {
+            var best = DamageItemsFor(augment, champion, myItems).Select(d => d.Item).ToList();
+            var asked = required.Select(Data.Item).OfType<ItemInfo>().Where(i => !Owns(myItems, i.Id) && best.All(b => b.Item.Id != i.Id)).Take(1)
+                .Select(i => new ItemAdvice(i, 1, 0, L("lo necesita este aumento", "this augment needs it")));
+            if (best.Count >= 2) return TakeWithinLimit((required.Count > 3 ? [] : asked).Concat(best), 3, ArmorPenSlotsLeft(myItems));
+        }
         var pool = CandidatePool(champion, null).ToList();
         foreach (var id in required)
             if (pool.All(p => p.Item.Id != id) && Data.Item(id) is { } need) pool.Add((need, stats.ChampionBase(champion), 0));
@@ -1231,6 +1324,38 @@ public sealed partial class Advisor(StatsStore stats)
             .OrderByDescending(a => a.Score);
         return TakeWithinLimit(ordered, 3, ArmorPenSlotsLeft(myItems));
     }
+
+    /// <summary>
+    /// Con qué objetos hace más daño este aumento con tu campeón y lo que llevas (ver <see cref="AugmentDamage"/>), de mejor a
+    /// peor. Solo los que se compran con el campeón: Abejas saca más de la Espada del Rey Arruinado, pero no a un Brand.
+    /// </summary>
+    public IReadOnlyList<(ItemAdvice Item, double Gain)> DamageItemsFor(Augment augment, string champion, IReadOnlyList<int> myItems,
+        IReadOnlyList<Augment>? myAugments = null, int count = 3)
+    {
+        if (!AugmentDamage.Has(augment.Id)) return [];
+        var (magicShare, abilityShare, _) = BuildProfile(champion, myItems, myAugments ?? []);
+        bool magic = PlaysMagic(champion, myItems, myAugments ?? []);
+        var mine = myItems.Select(Data.Item).OfType<ItemInfo>().Where(i => i.IsFinal).ToList();
+        // Un aumento que solo crece con una de las dos (o las cambia, como ADAPt) no mira tu tipo de daño: lo dice su fórmula.
+        bool WrongType(ItemInfo i) => i.IsOffensive && !i.IsDefensive &&
+            (magic ? AdItem.Any(i.Has) && !ApItem.Any(i.Has) : ApItem.Any(i.Has) && !AdItem.Any(i.Has));
+        var pool = CandidatePool(champion, null)
+            .Where(c => !Owns(myItems, c.Item.Id) && !c.Item.IsBoots && c.Item.IsFinal && !ConflictsWithOwned(c.Item, myItems))
+            .Select(c => (c.Item, c.Games, Share: ChampionShare(champion, c.Item.Id, anyBuild: true)))
+            .Where(c => c.Share >= DamageItemMinShare && (!WrongType(c.Item) || ChampionShare(champion, c.Item.Id) >= DamageItemOtherTypeShare))
+            .Select(c => (c.Item, c.Games, c.Share, Gain: AugmentDamage.Gain(augment.Id, c.Item, mine, magic, abilityShare) ?? 0))
+            .Where(c => c.Gain >= 0.03)
+            // A igualdad de daño (todos los de prisa dan casi lo mismo), el que más se compra.
+            .OrderByDescending(c => c.Gain * (0.7 + 0.3 * Math.Min(1, c.Share / 0.2)));
+        return pool.Take(count).Select(c => (new ItemAdvice(c.Item, c.Gain, c.Games,
+            LF($"sube un {Math.Min(c.Gain, 3):P0} el daño de este aumento", $"raises this augment's damage by {Math.Min(c.Gain, 3):P0}")), c.Gain)).ToList();
+    }
+    // Medido el 2026-12-30 con 9.007 partidas: aciertos de la build con 0/1/2/3 objetos, sin esto 55,0 / 53,6 / 51,4 / 47,9;
+    // con 0,03, 55,0 / 53,7 / 51,5 / 48,1; con 0,08, 55,1 / 53,7 / 51,6 / 48,3 (con 0,15, igual).
+    const double DamageWeight = 0.08;
+    IReadOnlyList<ItemInfo> _mineItems = [];
+    double _abilityShare = 0.7;
+    const double DamageItemMinShare = 0.03, DamageItemOtherTypeShare = 0.15;
 
     /// <summary>Objetos candidatos: los que se ven con el campeón; si hay pocos datos, los que encajan con su tipo de daño.</summary>
     /// <summary>Objetos que no se compran: aparecen al cargar del todo otro objeto (lágrima) → el que sí se compra.</summary>
@@ -1712,6 +1837,8 @@ public sealed partial class Advisor(StatsStore stats)
             // Aceleración de habilidad y reducción de enfriamiento son la misma estadística: no cuentan dos veces.
             int match = item.Categories.Where(wanted.Contains).Select(c => c == "CooldownReduction" ? "AbilityHaste" : c).Distinct().Count();
             double amount = Math.Min(match, 2) * AugmentMatchBonus + PickBonus(stats.AugmentItemPick(aug.Id, item.Id));
+            // Y lo que le sube el daño a ese aumento, calculado (Abejas: poder, daño de ataque y efectos al impactar).
+            if (AugmentDamage.Gain(aug.Id, item, _mineItems, iAmMagic, _abilityShare) is > 0.03 and var gain) amount += DamageWeight * Math.Min(1, gain);
             if (amount <= 0) continue;
             augBonus += amount;
             matches.Add((aug.DisplayName, amount));

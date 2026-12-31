@@ -4,6 +4,7 @@
 
 const GT = {
   es: {
+    p_today: "Hoy", p_week: "7 días", p_month: "30 días", p_all: "Todas", summary: "RESUMEN", noPeriod: "Sin partidas en estos días.", bestPeriod: "TU MEJOR PARTIDA",
     title: "Partidas", today: "PARTIDAS DE HOY", noToday: "Hoy aún no has jugado ARAM: Caos.", list: "TUS PARTIDAS",
     wr: "de victorias", played: m => `${m} min jugados`, kda: "KDA medio", dmg: "Daño medio", score: "Puntuación media",
     scoreSub: "de 0 a 100 frente a los 10 jugadores", best: "TU MEJOR PARTIDA DE HOY", champsToday: "CAMPEONES DE HOY",
@@ -26,6 +27,7 @@ const GT = {
     gameWord: "partida", w: "V", l: "D", // victorias y derrotas en «hoy»
   },
   en: {
+    p_today: "Today", p_week: "7 days", p_month: "30 days", p_all: "All", summary: "SUMMARY", noPeriod: "No games in these days.", bestPeriod: "YOUR BEST GAME",
     title: "Games", today: "TODAY'S GAMES", noToday: "You haven't played ARAM: Mayhem today yet.", list: "YOUR GAMES",
     wr: "win rate", played: m => `${m} min played`, kda: "Average KDA", dmg: "Average damage", score: "Average score",
     scoreSub: "0 to 100 against all 10 players", best: "YOUR BEST GAME TODAY", champsToday: "TODAY'S CHAMPIONS",
@@ -90,13 +92,18 @@ function renderGames() {
   if (!gamesData) { root.innerHTML = `<div class="empty">${g_("loading")}</div>`; return; }
   root.innerHTML = renderToday(gamesData.today) + `<div class="card"><div class="lbl">${g_("list")}<em>${gamesData.games.length ? t("last", gamesData.games.length) : ""}</em></div>
     ${gamesData.games.length ? `<div class="glist">${gamesData.games.map(renderRow).join("")}</div>` : `<div class="empty">${g_("noGames")}</div>`}</div>`;
+  root.querySelectorAll("[data-period]").forEach(el => el.onclick = () => send({ type: "games", period: el.dataset.period }));
   root.querySelectorAll("[data-game]").forEach(el => el.onclick = () => openGame(el.dataset.game));
 }
 
 function renderToday(s) {
-  if (!s) return `<div class="card"><div class="lbl">${g_("today")}</div><div class="empty">${g_("noToday")}</div></div>`;
+  const period = gamesData.period ?? "today", isToday = period === "today";
+  // Hoy, 7 días, 30 días o todas: con cuántas partidas tiene cada uno.
+  const picker = `<div class="periods">${(gamesData.periods ?? []).map(p =>
+    `<button class="${p.key === period ? "on" : ""}" data-period="${p.key}">${g_("p_" + p.key)} <small>${num(p.games)}</small></button>`).join("")}</div>`;
+  if (!s) return `${picker}<div class="card"><div class="lbl">${g_(isToday ? "today" : "summary")}</div><div class="empty">${g_(isToday ? "noToday" : "noPeriod")}</div></div>`;
   const multis = [["double", s.multi.doubles], ["triple", s.multi.triples], ["quadra", s.multi.quadras], ["penta", s.multi.pentas]].filter(m => m[1] > 0);
-  return `<div class="card"><div class="lbl">${g_("today")}<em>${new Date().toLocaleDateString(lang, { weekday: "long", day: "numeric", month: "long" })}</em></div>
+  return `${picker}<div class="card"><div class="lbl">${isToday ? g_("today") : `${g_("summary")} · ${g_("p_" + period).toUpperCase()}`}<em>${isToday ? new Date().toLocaleDateString(lang, { weekday: "long", day: "numeric", month: "long" }) : ""}</em></div>
     <div class="today">
       <div class="rec"><div class="wl"><span class="w">${s.wins}${g_("w")}</span> <span class="l">${s.losses}${g_("l")}</span></div>
         <div class="wrbar"><i style="width:${s.winRate * 100}%"></i></div>
@@ -110,7 +117,7 @@ function renderToday(s) {
         ${multis.length ? `<div class="multis">${multis.map(([k, n]) => `<span class="mk ${k === "penta" ? "p" : ""}">${g_(k)} ×${n}</span>`).join("")}</div>` : ""}
         <div class="champsToday">${s.champions.map(c => `<div title="${esc(c.name)}: ${c.wins}${g_("w")} ${c.games - c.wins}${g_("l")}"><img src="${esc(c.icon)}"><em class="${c.wins * 2 >= c.games ? "up" : "down"}">${c.wins}-${c.games - c.wins}</em></div>`).join("")}</div>
       </div>
-      ${s.best ? `<div class="bestg" data-game="${esc(s.best.id)}"><div class="h">★ ${g_("best")}</div>
+      ${s.best ? `<div class="bestg" data-game="${esc(s.best.id)}"><div class="h">★ ${g_(isToday ? "best" : "bestPeriod")}</div>
         <div class="row"><img src="${esc(s.best.icon)}"><div class="t"><b>${esc(s.best.champion)}</b><span>${s.best.k} / ${s.best.d} / ${s.best.a} · ${esc(scoreName(s.best.score))}</span></div>${ring(s.best.score, null, true)}</div>
         ${s.best.augs?.length ? `<div class="augs2">${s.best.augs.map(a => `<img src="${esc(a.icon)}" title="${esc(a.name)}">`).join("")}</div>` : ""}
         <div class="go">${g_("seeGame")}</div></div>` : "<div></div>"}

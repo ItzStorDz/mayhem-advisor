@@ -71,6 +71,7 @@ public partial class App
     {
         var window = new DashboardWindow(OnFeedbackMessage, "postgame", "sugerencias.html")
         {
+            NoGpu = _settings.NoGpu,
             Title = L("Mayhem Advisor · Tu opinión", "Mayhem Advisor · Your feedback"),
             Width = 440, Height = 610, MinWidth = 0, MinHeight = 0,
             ResizeMode = ResizeMode.NoResize, ShowActivated = false, Topmost = true,

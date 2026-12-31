@@ -255,3 +255,43 @@ foreach (var c in champions)
     }
 }
 Report("Builds fijadas que cambian las botas a otras menos compradas en esa build", bootsBad.Count, bootsTotal, bootsBad);
+
+#if !ANTIGUO
+// 10. «Adaptar» → «Ponerlo en mi build»: el objeto tiene que entrar en la build (sin repetir ni chocar), con el que sustituye
+// fuera, y al comprarlo no se manda vender. Con 0, 1 y 2 objetos comprados y con un equipo muy mágico y otro muy físico.
+{
+    var adaptBad = new List<string>(); int tried = 0, first = 0, withSwap = 0;
+    (string Name, (string, IReadOnlyList<int>)[] Team)[] teams = [
+        ("mágico", [("Lux", []), ("Ahri", []), ("Brand", []), ("Soraka", []), ("Sona", [])]),
+        ("físico", [("Jinx", []), ("Zed", []), ("Aatrox", []), ("Draven", []), ("Garen", [])])];
+    foreach (var c in champions)
+        foreach (var (teamName, team) in teams)
+            for (int have = 0; have <= 2; have++)
+            {
+                var before = advisor.Build(c, [], team, [], 3000);
+                var mine = (before.FullBuild ?? []).Where(b => !b.Item.Item.IsBoots).Take(have).Select(b => b.Item.Item.Id).ToList();
+                before = advisor.Build(c, mine, team, [], 3000);
+                var swaps = before.Plan?.Situational.Where(b => !b.Item.Item.IsBoots && before.Plan.Changed.Contains(b.Item.Item.Id) && before.Plan.Replaced?.ContainsKey(b.Item.Item.Id) == true).ToList() ?? [];
+                if (swaps.Count > 0) withSwap++;
+                foreach (var s in swaps)
+                {
+                    tried++;
+                    int id = s.Item.Item.Id, old = before.Plan!.Replaced![id].Id;
+                    var adapted = new Dictionary<int, int> { [id] = old };
+                    var after = advisor.Build(c, mine, team, [], 3000, adapted: adapted);
+                    var full = (after.FullBuild ?? []).Select(b => b.Item.Item.Id).ToList();
+                    string who = $"{c} ({teamName}, {have} objetos): {Item(id)} por {Item(old)}";
+                    if (!full.Contains(id)) adaptBad.Add(who + " · no entra en la build");
+                    if (full.Contains(old) && !mine.Contains(old)) adaptBad.Add(who + " · el sustituido sigue");
+                    if (full.Count != full.Distinct().Count() || full.Count != (before.FullBuild ?? []).Count) adaptBad.Add(who + $" · build de {full.Count} (antes {before.FullBuild?.Count})");
+                    if (after.FullBuild!.FirstOrDefault(b => b.Item.Item.Id == id)?.Item.Reason?.Contains("Adaptar") != true) adaptBad.Add(who + " · sin el motivo «lo pusiste tú»");
+                    if (after.Items.Any(a => a.Item.Id == old)) adaptBad.Add(who + " · aún se recomienda el sustituido");
+                    if (after.Next?.Item.Id == id) first++;
+                    // Ya comprado, con el inventario lleno: no se vende.
+                    var six = full.Append(id).Distinct().Take(6).ToList();
+                    if (six.Count == 6 && advisor.Build(c, six, team, [], 9999, adapted: adapted).Swap?.Sell.Id == id) adaptBad.Add(who + " · lo manda vender ya comprado");
+                }
+            }
+    Report($"«Ponerlo en mi build» que no queda bien (casos con cambio: {withSwap} de {champions.Count * 6}; pasa a ser lo siguiente que compras en {first})", adaptBad.Count, tried, adaptBad);
+}
+#endif

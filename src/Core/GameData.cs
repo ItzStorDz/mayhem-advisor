@@ -5,8 +5,9 @@ namespace MayhemAdvisor.Core;
 
 /// <param name="From">Componentes de la receta (ids).</param>
 /// <param name="Counters">Lo que contrarresta o da, sacado de su descripción (ver <see cref="ItemCounters"/>).</param>
+/// <param name="Stats">Sus números («80 de poder de habilidad» → ap = 80; ver <see cref="ItemStats"/>).</param>
 public sealed record ItemInfo(int Id, string Name, int PriceTotal, string[] Categories, bool AppliesWounds, bool IsFinal, bool InStore, string Icon,
-    int[]? From = null, string[]? Counters = null, string? NameEn = null)
+    int[]? From = null, string[]? Counters = null, string? NameEn = null, Dictionary<string, double>? Stats = null)
 {
     /// <summary>El nombre en el idioma elegido (ver <see cref="Lang"/>; portugués, francés, alemán y vietnamita, de <see cref="LocalizedNames"/>).</summary>
     public string DisplayName => Lang.Names?.Item(Id) ?? (Lang.English && !string.IsNullOrEmpty(NameEn) ? NameEn : Name);
@@ -120,7 +121,7 @@ public sealed class GameData
     sealed record Cache(List<ItemInfo> Items, List<ChampionInfo> Champions);
 
     /// <summary>La caché de objetos y campeones.</summary>
-    public static string CachePath => Path.Combine(Paths.DataDir, "gamedata-v6.json");
+    public static string CachePath => Path.Combine(Paths.DataDir, "gamedata-v7.json");
 
     /// <summary>La versión del juego cuyos datos usa la app (la de CommunityDragon cuando se bajaron, ver RemoteVersionAsync).</summary>
     public static string VersionFile => Path.Combine(Paths.DataDir, "version-juego.txt");
@@ -215,7 +216,7 @@ public sealed class GameData
                 price, cats, desc.Contains("Grievous", StringComparison.OrdinalIgnoreCase) || desc.Contains("<keyword>Wounds"), isFinal,
                 i.GetProperty("inStore").GetBoolean(), IconUrl(i.GetProperty("iconPath").GetString() ?? ""),
                 i.GetProperty("from").EnumerateArray().Select(f => f.GetInt32()).ToArray(), ItemCounters.FromDescription(desc),
-                (i.GetProperty("name").GetString() ?? "").Trim()));
+                (i.GetProperty("name").GetString() ?? "").Trim(), ItemStats.FromDescription(desc)));
         }
 
         using var champs = JsonDocument.Parse(await http.GetStringAsync($"{Base}/es_mx/v1/champion-summary.json"));
@@ -229,6 +230,32 @@ public sealed class GameData
             .ToList();
 
         return new Cache(items, champions);
+    }
+}
+
+/// <summary>Las estadísticas de un objeto, leídas de su descripción en inglés («<stats>80 Ability Power<br>50% Attack Speed…»).</summary>
+public static class ItemStats
+{
+    static readonly Dictionary<string, string> Keys = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["Attack Damage"] = "ad", ["Ability Power"] = "ap", ["Attack Speed%"] = "as", ["Ability Haste"] = "haste", ["Health"] = "health", ["Armor"] = "armor",
+        ["Magic Resist"] = "mr", ["Critical Strike Chance%"] = "crit", ["Critical Strike Damage%"] = "critdmg", ["Mana"] = "mana", ["Move Speed%"] = "move",
+        ["Heal and Shield Power%"] = "healpower", ["Lethality"] = "lethality", ["Armor Penetration%"] = "armorpen", ["Magic Penetration"] = "magicpenflat",
+        ["Magic Penetration%"] = "magicpen",
+    };
+
+    public static Dictionary<string, double>? FromDescription(string html)
+    {
+        var block = Regex.Match(html, "<stats>(.*?)</stats>", RegexOptions.IgnoreCase | RegexOptions.Singleline);
+        if (!block.Success) return null;
+        var stats = new Dictionary<string, double>();
+        foreach (var line in Regex.Split(block.Groups[1].Value, @"<br\s*/?>"))
+        {
+            var m = Regex.Match(Regex.Replace(line, "<[^>]+>", " ").Trim(), @"^(\d+(?:\.\d+)?)\s*(%?)\s+(.+?)$");
+            if (m.Success && Keys.TryGetValue(m.Groups[3].Value.Trim() + m.Groups[2].Value, out var key))
+                stats[key] = double.Parse(m.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture);
+        }
+        return stats.Count > 0 ? stats : null;
     }
 }
 

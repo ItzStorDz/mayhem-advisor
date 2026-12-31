@@ -243,10 +243,12 @@
           <label class="card opt"><div><b data-t="set.accept"></b><span data-t="set.acceptSub"></span></div><input type="checkbox" data-key="autoAccept"><i class="sw"></i></label>
           <label class="card opt sub" id="optOnly"><div><b data-t="set.only"></b><span data-t="set.onlySub"></span></div><input type="checkbox" data-key="autoAcceptOnlyMayhem"><i class="sw"></i></label>
           <label class="card opt"><div><b data-t="set.panel"></b><span data-t="set.panelSub"></span></div><input type="checkbox" data-key="showPanel"><i class="sw"></i></label>
+          <label class="card opt"><div><b data-t="set.monitor"></b><span data-t="set.monitorSub"></span></div><input type="checkbox" data-key="monitorWindow"><i class="sw"></i></label>
           <label class="card opt"><div><b data-t="set.augTab"></b><span data-t="set.augTabSub"></span></div><input type="checkbox" data-key="autoAugmentsTab"><i class="sw"></i></label>
           <label class="card opt"><div><b data-t="set.shop"></b><span data-t="set.shopSub"></span></div><input type="checkbox" data-key="shopItemSet"><i class="sw"></i></label>
           <div class="lbl" style="margin:8px 0 0">PC</div>
           <label class="card opt"><div><b data-t="set.startup"></b><span data-t="set.startupSub"></span></div><input type="checkbox" data-key="startup"><i class="sw"></i></label>
+          <label class="card opt"><div><b data-t="set.noGpu"></b><span data-t="set.noGpuSub"></span></div><input type="checkbox" data-key="noGpu"><i class="sw"></i></label>
           <label class="card opt"><div><b data-t="set.share"></b><span><span data-t="set.shareSub"></span> <a href="#" data-data="privacy" data-t="data.details"></a></span></div><input type="checkbox" data-key="shareData"><i class="sw"></i></label>
         </div>
         <div class="col">
@@ -327,7 +329,7 @@ const T = {
     rarP: "PRISMÁTICO", rarG: "ORO", rarS: "PLATA", withChamp: (g, c) => `${g} partidas con ${c}`,
     "augs.tipTitle": "EN LA PARTIDA", "augs.tip": "Cuando te salgan las cartas, el panel te enseña estos mismos aumentos de la rareza que te toca y te avisa si alguno está en tus cartas.",
     "set.game": "PARTIDA", "set.accept": "Aceptar partida automáticamente", "set.acceptSub": "Cuando salga «¡Partida encontrada!», la app pulsa Aceptar por ti.",
-    "set.only": "Solo partidas de ARAM: Caos", "set.onlySub": "Las demás colas las aceptas tú.", "set.panel": "Mostrar panel en la partida", "set.panelSub": "Compra, Adaptar y los mejores aumentos dentro del juego.",
+    "set.only": "Solo partidas de ARAM: Caos", "set.onlySub": "Las demás colas las aceptas tú.", "set.noGpu": "Sin aceleración gráfica", "set.noGpuSub": "Actívalo solo si el panel parpadea o sale en negro. En esta ventana se aplica al volver a abrirla.", "set.monitor": "Ventana para otro monitor", "set.monitorSub": "La build en vivo en una ventana aparte. Sale sola en cada partida y recuerda su sitio.", "set.panel": "Mostrar panel en la partida", "set.panelSub": "Compra, Adaptar y los mejores aumentos dentro del juego.",
     "set.shop": "Mandar la build a la tienda del juego", "set.shopSub": "En la selección de campeón se guarda la build de la app (y qué cambiar contra daño mágico o físico) en las builds recomendadas de la tienda.",
     "set.augTab": "Saltar a «Aumentos» al salir las cartas", "set.augTabSub": "El panel te enseña los mejores de esa rareza y vuelve solo al elegir.",
     "set.startup": "Iniciar con Windows", "set.startupSub": "Se abre sola al encender el PC y se queda junto al reloj.", "set.data": "DATOS",
@@ -384,7 +386,7 @@ const T = {
     rarP: "PRISMATIC", rarG: "GOLD", rarS: "SILVER", withChamp: (g, c) => `${g} games with ${c}`,
     "augs.tipTitle": "IN GAME", "augs.tip": "When your cards show up, the panel shows these same augments for that rarity and tells you if one of them is in your cards.",
     "set.game": "GAME", "set.accept": "Auto-accept matches", "set.acceptSub": "When “Match found!” pops up, the app presses Accept for you.",
-    "set.only": "Only ARAM: Mayhem matches", "set.onlySub": "You accept other queues yourself.", "set.panel": "Show in-game panel", "set.panelSub": "Buy, Adapt and best augments inside the game.",
+    "set.only": "Only ARAM: Mayhem matches", "set.onlySub": "You accept other queues yourself.", "set.noGpu": "No graphics acceleration", "set.noGpuSub": "Turn it on only if the panel flickers or shows up black. This window applies it when reopened.", "set.monitor": "Window for another monitor", "set.monitorSub": "Your live build in a separate window. It opens in every game and remembers its place.", "set.panel": "Show in-game panel", "set.panelSub": "Buy, Adapt and best augments inside the game.",
     "set.shop": "Send the build to the in-game shop", "set.shopSub": "In champion select the app's build (and what to change against magic or physical damage) is saved in the shop's recommended builds.",
     "set.augTab": "Jump to “Augments” when cards show up", "set.augTabSub": "The panel shows the best of that rarity and goes back after you pick.",
     "set.startup": "Start with Windows", "set.startupSub": "Opens when your PC starts and stays next to the clock.", "set.data": "DATA",

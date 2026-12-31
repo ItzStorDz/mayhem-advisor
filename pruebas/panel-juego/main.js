@@ -134,6 +134,51 @@ app.whenReady().then(async () => {
     await step('reapareces (te quedas en «Compra», la elegiste tú)', {}, 'compra');
     console.log(fails === 0 ? 'PESTAÑAS: TODO BIEN' : `PESTAÑAS: ${fails} FALLOS`);
   }
+  // PANEL_BOTONES=1: los botones nuevos (1.9.11) con el ratón: × del panel, «Ponerlo en mi build» y «Volver a…», en el panel
+  // del juego y en la ventana aparte (monitor.html). Se mira qué se le manda a la app.
+  if (process.env.PANEL_BOTONES === '1') {
+    const { ipcMain } = require('electron');
+    const sleep = ms => new Promise(r => setTimeout(r, ms));
+    const got = []; ipcMain.on('to-app', (_e, m) => got.push(m));
+    let fails = 0; const check = (ok, what) => { console.log(`${ok ? 'ok    ' : 'FALLO '} ${what}`); if (!ok) fails++; };
+    const g = () => { const x = game('es'), s = x.plan.situational[0]; s.id = 3156; s.replaces.id = 3814; x.damageTips = tips(s); return x; };
+    // «Más daño con tus aumentos» (1.9.11): uno con el mejor ya en la build (sin botón) y otro con botón.
+    const tips = s => { const it = (id, name, gain, inBuild = false) => ({ id, name, icon: s.icon, gain, inBuild }); const old = { ...s.replaces, id: 3065 };
+      return [{ name: '¡¡¡ABEJAS!!!', icon: s.icon, items: [it(6653, 'El Tormento de Liandry', 0.9), it(3089, 'Sombrero Mortífero de Rabadon', 0.84), it(2503, 'Antorcha de Fuegoscuro', 0.71)], replaces: old },
+        { name: 'Megamago', icon: s.icon, items: [it(3089, 'Sombrero Mortífero de Rabadon', 3.17, true), it(4645, 'Lumbría', 2.06)], replaces: null }]; };
+    const swap = g().plan.situational[0];
+    for (const page of ['overlay.html', 'monitor.html']) {
+      const w = new BrowserWindow({ width: page === 'monitor.html' ? 360 : 1280, height: 900, show: false, webPreferences: { preload: path.join(overlayDir, 'preload.js'), contextIsolation: true } });
+      await w.loadFile(path.join(overlayDir, page));
+      const run = js => w.webContents.executeJavaScript(js);
+      const data = x => { w.webContents.send('data', { ...live('es'), game: x }); return sleep(300); };
+      const click = async sel => {
+        const r = await run(`(e => { if (!e) return null; e.scrollIntoView({ block: 'nearest' }); const b = e.getBoundingClientRect(); return { x: Math.round(b.x + b.width / 2), y: Math.round(b.y + b.height / 2) }; })(document.querySelector('${sel}'))`);
+        if (!r) return false;
+        for (const type of ['mouseDown', 'mouseUp']) w.webContents.sendInputEvent({ type, ...r, button: 'left', clickCount: 1 });
+        await sleep(500); return true;
+      };
+      await data(g());
+      check(await click('[data-act="tab"][data-id="adaptar"]'), `${page}: pestaña «Adaptar»`);
+      got.length = 0; await click('[data-act="adapt"]');
+      check(got.length === 1 && got[0].type === 'adapt' && got[0].itemId === 3156 && got[0].replaces === 3814, `${page}: «Ponerlo en mi build» → ${JSON.stringify(got)}`);
+      const text = await run('document.getElementById("side").innerText');
+      check(/MÁS DAÑO CON TUS AUMENTOS/.test(text) && /\+90/.test(text) && /×4,2/.test(text), `${page}: «Más daño con tus aumentos»`);
+      got.length = 0; await click('[data-id="6653:3065"]');
+      check(got.length === 1 && got[0].itemId === 6653 && got[0].replaces === 3065, `${page}: «Poner … en mi build» → ${JSON.stringify(got)}`);
+      fs.writeFileSync(path.join(out, `dano-${page}.png`), (await w.webContents.capturePage()).toPNG());
+      const after = g(); after.plan.situational = []; after.adapted = [{ id: 3156, name: swap.name, icon: swap.icon, replaces: swap.replaces }];
+      await data(after);
+      check(/PUESTO POR TI EN LA BUILD/.test(await run('document.getElementById("side").innerText')), `${page}: sale como puesto por ti`);
+      fs.writeFileSync(path.join(out, `botones-${page}.png`), (await w.webContents.capturePage()).toPNG());
+      got.length = 0; await click('[data-act="adapt"]');
+      check(got.length === 1 && got[0].itemId === 3156, `${page}: «Volver a…» → ${JSON.stringify(got)}`);
+      got.length = 0; const x = await click('[data-act="hidePanel"]');
+      check(page === 'monitor.html' ? !x : got.length === 1 && got[0].type === 'hidePanel', `${page}: × ${x ? '→ ' + JSON.stringify(got) : 'no está (la ventana tiene la suya)'}`);
+      w.destroy();
+    }
+    console.log(fails === 0 ? 'BOTONES: TODO BIEN' : `BOTONES: ${fails} FALLOS`);
+  }
   win.destroy();
   app.quit();
 });

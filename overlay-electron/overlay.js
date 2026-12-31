@@ -7,6 +7,10 @@ const cardsEl = document.getElementById('cards');
 const sideEl = document.getElementById('side');
 const toastEl = document.getElementById('toast');
 
+/** La ventana aparte (monitor.html): el mismo panel, pero en una ventana normal y sin nada del juego debajo. */
+const MONITOR = document.body.classList.contains('monitor');
+const WIDE = 760; // desde este ancho, la ventana aparte enseña las tres pestañas a la vez
+
 /** id del aumento → { el, html } de las tarjetas que hay en pantalla. */
 const shown = new Map();
 let area = null;
@@ -15,19 +19,19 @@ let toastTimer = 0;
 let lastGame = null;
 // Botones del panel: minimizado (se recuerda entre partidas) y qué sugerencia de compra se está viendo.
 let minimized = false;
-try { minimized = localStorage.getItem('panelMinimized') === '1'; } catch { }
+try { minimized = !MONITOR && localStorage.getItem('panelMinimized') === '1'; } catch { }
 let nextIndex = 0, nextFirstId = null;
 // Versión compacta (botón ⊟ de la cabecera): solo «Compra ahora». Un jugador (05-11) pedía un panel de un tercio del
 // tamaño, «o uno que pueda ir grande o pequeño».
 let compact = false;
-try { compact = localStorage.getItem('panelCompact') === '1'; } catch { }
+try { compact = !MONITOR && localStorage.getItem('panelCompact') === '1'; } catch { }
 // Pista visible de cómo mover, cambiar de tamaño y encoger el panel: las 3 primeras partidas, hasta que lo uses. El mismo
 // jugador creía que no se podía mover ni cambiar de tamaño: solo lo decía un «title», que dentro del juego no se ve.
 let hintGames = 0, hintDone = false, inGame = false;
 try {
   hintGames = Number(localStorage.getItem('panelHintGames') ?? 0) || 0;
   // Quien ya lo movió o le cambió el tamaño sabe hacerlo: no le sale.
-  hintDone = localStorage.getItem('panelHintDone') === '1' || localStorage.getItem('panelPos') !== null || localStorage.getItem('panelSize') !== null;
+  hintDone = MONITOR || localStorage.getItem('panelHintDone') === '1' || localStorage.getItem('panelPos') !== null || localStorage.getItem('panelSize') !== null;
 } catch { }
 function finishHint() {
   if (hintDone) return;
@@ -38,6 +42,7 @@ function finishHint() {
 window.mayhem.onData(message => {
   if (message.lang) LANG = message.lang;
   if (message.type === 'toast') return toast(message.text);
+  if (MONITOR && message.type !== 'live') return; // clics, rueda y arrastre son del panel del juego
   if (message.type === 'click') return doAction(message.act, message.id); // clic que vio el programa en C#
   if (message.type === 'wheel') return wheel(message.delta); // rueda del ratón encima del panel (la ve el programa en C#)
   if (message.type === 'dragstart') return dragStart(); // arrastrar el panel por la cabecera (también lo ve el programa en C#)
@@ -56,7 +61,7 @@ window.mayhem.onData(message => {
   if (!game) keptHere.clear(); // partida nueva: los "Me quedo con…" vuelven a empezar
   if (game && !inGame && !hintDone) { hintGames++; try { localStorage.setItem('panelHintGames', String(hintGames)); } catch { } }
   inGame = !!game;
-  lastGame = message.panel !== false ? game : null;
+  lastGame = MONITOR || message.panel !== false ? game : null; // la ventana aparte sale aunque quites el panel del juego
   renderSide(lastGame);
 });
 
@@ -119,7 +124,7 @@ const CARD_TOP_ABOVE_NAME = 0.273;
 
 /** Coloca cada tarjeta encima de su carta del juego, con el ancho según la separación entre cartas. */
 function place(cards) {
-  if (!area || cards.length === 0) return;
+  if (MONITOR || !area || cards.length === 0) return;
   const dpr = window.devicePixelRatio || 1;
   const centers = cards.map(c => (c.box.x + c.box.w / 2 - area.x) / dpr);
   const sorted = [...centers].sort((a, b) => a - b);
@@ -156,6 +161,7 @@ let wasDead = false;
 const keptHere = new Set(); // "Me quedo con…" pulsado: el botón se va al momento (sin esperar al programa)
 
 function renderSide(game) {
+  if (!game && MONITOR) return showSide(`<div class="pn-wait"><span class="pn-logo">M</span><div>${tr('monitorWait')}</div></div>`, false);
   if (!game) { sideEl.classList.add('hidden'); reportButtons(); return; }
 
   // Con cartas de aumento en pantalla saltamos solos a "Aumentos"; al elegir, volvemos a la pestaña que elegiste tú.
@@ -175,9 +181,17 @@ function renderSide(game) {
       <button class="btn-icon" data-act="restore" title="${tr('restore')}">▸</button></div>`, true);
   }
 
+  if (MONITOR) {
+    const title = `<div class="pn-head"><span class="pn-logo">M</span><b>MAYHEM</b><span class="pn-champ">${esc(game.championName)}</span></div>`;
+    if (window.innerWidth >= WIDE) return showSide(`${title}<div class="pn-body"><div class="pn-cols">${[buyTab, adaptTab, augmentsTab].map((draw, i) =>
+      `<section><h3>${tr(TABS[i][1])}</h3>${draw(game)}</section>`).join('')}</div></div>`, false);
+    return showSide(`${title}${tabsHtml()}<div class="pn-body">${tabBody(game)}</div>`, false);
+  }
+
   const head = `<div class="pn-head" title="${tr('dragHint')}"><span class="pn-logo">M</span><b>MAYHEM</b><span class="pn-champ">${esc(game.championName)}</span>
     <button class="btn-icon" data-act="compact" title="${tr(compact ? 'fullView' : 'compactView')}">${compact ? '⊞' : '⊟'}</button>
-    <button class="btn-icon" data-act="minimize" title="${tr('minimize')}">–</button></div>
+    <button class="btn-icon" data-act="minimize" title="${tr('minimize')}">–</button>
+    <button class="btn-icon" data-act="hidePanel" title="${tr('hidePanel')}">×</button></div>
     ${!hintDone && hintGames <= 3 ? `<div class="pn-hint">${tr('panelHint')}</div>` : ''}`;
   const grip = `<button class="pn-grip" data-act="resize" title="${tr('resizeHint')}"></button>`;
   if (compact) {
@@ -187,13 +201,14 @@ function renderSide(game) {
     buyNowBlock(game, parts, true);
     return showSide(`${head}<div class="pn-body">${parts.join('') || `<div class="pn-text">${tr('nothingToBuy')}</div>`}</div>${grip}`, false, true);
   }
-  const tabs = `<div class="pn-tabs">${TABS.map(([id, label]) => `<button class="pn-tab${tab === id ? ' on' : ''}" data-act="tab" data-id="${id}">${tr(label)}</button>`).join('')}</div>`;
-  const body = tab === 'adaptar' ? adaptTab(game) : tab === 'aumentos' ? augmentsTab(game) : buyTab(game);
-  showSide(`${head}${tabs}<div class="pn-body">${body}</div>
+  showSide(`${head}${tabsHtml()}<div class="pn-body">${tabBody(game)}</div>
     <div class="pn-scroll"><button class="btn-icon" data-act="scroll" data-id="up" title="${tr('up')}">▲</button><button class="btn-icon" data-act="scroll" data-id="down" title="${tr('down')}">▼</button></div>
     ${grip}`, false);
 }
 
+const tabsHtml = () => `<div class="pn-tabs">${TABS.map(([id, label]) =>
+  `<button class="pn-tab${tab === id ? ' on' : ''}" data-act="tab" data-id="${id}">${tr(label)}</button>`).join('')}</div>`;
+const tabBody = game => tab === 'adaptar' ? adaptTab(game) : tab === 'aumentos' ? augmentsTab(game) : buyTab(game);
 const moreBtn = (open, closed) => `<button class="pn-more" data-act="details">${details ? open : closed}</button>`;
 const iconRow = slots => `<div class="pn-build">${slots.map(b =>
   `<span class="${b.owned ? 'own' : ''}${b.changed ? ' chg' : ''}" title="${esc(b.name)}">${icon(b.icon)}</span>`).join('')}</div>`;
@@ -274,6 +289,19 @@ function buyNowBlock(game, parts, small = false) {
   if (build.length && !small) parts.push(`<div class="pn-lbl">${tr('yourBuild')}</div>${iconRow(build)}`);
 }
 
+// «+85 %» o, si es mucho, «×3,1».
+const gainText = g => g >= 2 ? '×' + (1 + g).toLocaleString(LANG, { maximumFractionDigits: 1 }) : '+' + Math.round(g * 100) + pctSign();
+
+// Con qué objetos hace más daño cada aumento que llevas (Abejas: Liandry, Rabadon…) y el botón para poner el mejor en la build.
+function damageTips(game) {
+  const tips = (game.damageTips ?? []).slice(0, details ? 6 : 3);
+  if (!tips.length) return '';
+  return `<div class="pn-lbl">${tr('dmgTitle')}</div><div class="pn-text">${tr('dmgHint')}</div>${tips.map(t => `<div class="pn-dmg">${icon(t.icon, 'icon sm round')}<span>${esc(t.name)}</span></div>
+    <div class="pn-three">${t.items.map(i => `<div title="${esc(i.name)}">${icon(i.icon, 'icon lg')}<small>${gainText(i.gain)}${i.inBuild ? ' <span class="ok">✓</span>' : ''}</small></div>`).join('')}</div>${
+    details ? `<div class="pn-text">${t.items.map(i => esc(i.name)).join(' · ')}</div>` : ''}${
+    t.replaces ? `<button class="pn-keep" data-act="adapt" data-id="${t.items[0].id}:${t.replaces.id}">${tr('dmgPut', esc(t.items[0].name), esc(t.replaces.name))}</button>` : ''}`).join('')}`;
+}
+
 function adaptTab(game) {
   const plan = game.plan;
   if (!plan) return `<div class="pn-text">${tr('noEnemy')}</div>`;
@@ -284,7 +312,13 @@ function adaptTab(game) {
   // Qué cambiar en tu build: «cambia X por Y» (antes solo decía qué comprar; opinión de un jugador, 2026-11-08).
   const swaps = (plan.situational ?? []).filter(b => b.changed && b.replaces);
   if (swaps.length) parts.push(`<div class="pn-lbl">${tr('changeTitle')}</div>${swaps.slice(0, 2).map(b =>
-    `<div class="pn-swap">${icon(b.replaces.icon, 'icon sm')}<span class="pn-arrow">→</span>${icon(b.icon, 'icon sm')}<span>${tr('swapFor', esc(b.replaces.name), esc(b.name))}</span></div>`).join('')}`);
+    `<div class="pn-swap">${icon(b.replaces.icon, 'icon sm')}<span class="pn-arrow">→</span>${icon(b.icon, 'icon sm')}<span>${tr('swapFor', esc(b.replaces.name), esc(b.name))}</span></div>${
+      b.boots ? '' : `<button class="pn-keep" data-act="adapt" data-id="${b.id}:${b.replaces.id}">${tr('adaptPut')}</button>`}`).join('')}`);
+  // Lo que ya pusiste tú en la build: qué salió, y el botón para dejarlo como estaba.
+  if (game.adapted?.length) parts.push(`<div class="pn-lbl">${tr('adaptMine')}</div>${game.adapted.map(b =>
+    `<div class="pn-swap">${icon(b.icon, 'icon sm')}<span class="ok">✓</span><span>${esc(b.name)}</span></div>
+     <button class="pn-keep" data-act="adapt" data-id="${b.id}:${b.replaces.id}">${tr('adaptUndo', esc(b.replaces.name))}</button>`).join('')}`);
+  parts.push(damageTips(game));
   // La categoría más importante y, si es defensiva, también una para aprovechar al rival (antiescudos, % de vida…).
   const cats = plan.categories ?? [];
   const shownCats = [cats[0], cats[0] && !cats[0].offensive ? cats.find(c => c.offensive) : null].filter(Boolean);
@@ -342,7 +376,7 @@ try { panelPos = JSON.parse(localStorage.getItem('panelPos') ?? 'null'); } catch
 let drag = null;
 
 function placeSide() {
-  if (drag) return;
+  if (MONITOR || drag) return;
   applySize();
   // Con el panel más grande (scale) su tamaño en pantalla es el del rectángulo, no offsetWidth.
   const box = sideEl.getBoundingClientRect(), w = box.width, h = box.height;
@@ -398,7 +432,7 @@ function dragReset() {
   placeSide();
   reportButtons();
 }
-window.addEventListener('resize', () => placeSide());
+window.addEventListener('resize', () => MONITOR ? renderSide(lastGame) : placeSide());
 
 // ───────── Tamaño del panel ─────────
 // La esquina de abajo a la izquierda (el panel suele estar pegado a la derecha, así crece hacia dentro de la pantalla):
@@ -461,6 +495,7 @@ function resizeReset() {
 // por si el juego se los queda (pasa al empezar la partida) y nos los reenvía.
 let lastRects = '';
 function reportButtons() {
+  if (MONITOR) return; // recibe el ratón como cualquier ventana
   const rect = el => { const r = el.getBoundingClientRect(); return { x: Math.round(r.left), y: Math.round(r.top), w: Math.round(r.width), h: Math.round(r.height) }; };
   const visible = !sideEl.classList.contains('hidden');
   const rects = visible ? [...sideEl.querySelectorAll('button[data-act]')].map(b => ({ ...rect(b), act: b.dataset.act, id: b.dataset.id })) : [];
@@ -482,7 +517,7 @@ function wheel(delta) {
   body.scrollTop -= Math.round(delta / 120 * 70);
   scrollY = body.scrollTop;
 }
-sideEl.addEventListener('wheel', e => { e.preventDefault(); wheel(-e.deltaY / 100 * 120); }, { passive: false });
+if (!MONITOR) sideEl.addEventListener('wheel', e => { e.preventDefault(); wheel(-e.deltaY / 100 * 120); }, { passive: false });
 sideEl.addEventListener('scroll', e => { if (e.target.classList?.contains('pn-body')) scrollY = e.target.scrollTop; }, true);
 
 // El mismo clic puede llegar dos veces (al overlay y reenviado por el programa en C#): el segundo se ignora.
@@ -521,6 +556,12 @@ function doAction(act, id) {
     window.mayhem.send({ type: 'style', key: id });
     toast(unlock ? tr('styleAuto') : tr('styleLocked', chosen?.name ?? id));
   }
+  if (act === 'hidePanel') return window.mayhem.send({ type: 'hidePanel' });
+  if (act === 'adapt') {
+    // La app lo mete en la build (o lo quita) y manda la build nueva en un momento.
+    const [itemId, replaces] = String(id).split(':').map(Number);
+    return window.mayhem.send({ type: 'adapt', itemId, replaces });
+  }
   if (act === 'keep') {
     if (keptHere.has(Number(id))) return;
     keptHere.add(Number(id));
@@ -544,6 +585,8 @@ function toast(text) {
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => toastEl.classList.add('hidden'), 5000);
 }
+
+if (MONITOR) renderSide(null); // hasta que llegue la primera partida
 
 // El juego cambió de tamaño (la ventana se ajusta sola): recolocamos las tarjetas.
 window.addEventListener('resize', () => place(lastCards));

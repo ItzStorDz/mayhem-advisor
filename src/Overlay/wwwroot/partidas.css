@@ -148,3 +148,10 @@
   .gcols { grid-template-columns: 1fr; } .today { grid-template-columns: 1fr; }
   .share .in { grid-template-columns: 1fr; } .share .right { flex-direction: row; }
 }
+
+/* Periodo del resumen: hoy, 7 días, 30 días, todas */
+.periods { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+.periods button { padding: 7px 14px; border-radius: 999px; border: 1px solid var(--line); background: transparent; color: var(--muted); font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
+.periods button:hover { color: var(--text); }
+.periods button.on { color: #1a1206; background: linear-gradient(180deg, #ffe7a3, #c8902e); border-color: transparent; }
+.periods small { font-weight: 600; opacity: .7; }

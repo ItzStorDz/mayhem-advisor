@@ -290,11 +290,17 @@ public sealed partial class GameReports(GameData data, AugmentCatalog catalog, S
         };
     }
 
-    /// <summary>Resumen de hoy (partidas desde las 00:00 de tu hora) y la lista de tus últimas partidas.</summary>
-    public object List(int count = 20)
+    /// <summary>Desde qué día cuenta cada periodo del resumen («hoy» = desde las 00:00 de tu hora; 7 días = hoy y los 6 de antes).</summary>
+    static readonly (string Key, int Days)[] Periods = [("today", 1), ("week", 7), ("month", 30), ("all", 0)];
+
+    /// <summary>El resumen de un periodo ("today", "week", "month" o "all") y la lista de tus últimas partidas.</summary>
+    public object List(string period = "today", int count = 20)
     {
         var all = MyMatches.Load();
-        var today = all.Where(m => DateTimeOffset.FromUnixTimeMilliseconds(m.Date).LocalDateTime.Date == DateTime.Now.Date).ToList();
+        static DateTime Day(MyMatch m) => DateTimeOffset.FromUnixTimeMilliseconds(m.Date).LocalDateTime.Date;
+        List<MyMatch> In(int days) => days == 0 ? all : all.Where(m => Day(m) > DateTime.Now.Date.AddDays(-days)).ToList();
+        var chosen = Periods.FirstOrDefault(p => p.Key == period, Periods[0]);
+        var today = In(chosen.Days); // «hoy», o el periodo elegido
         var reports = today.Select(m => (M: m, G: Load(m.Id))).ToList();
         // Una partida guardada sin tu fila (el cliente no dijo cuál eras) no cuenta: antes tumbaba toda la pestaña.
         var mine = reports.Where(r => r.G is not null && r.G.Players.Any(p => p.Id == r.G.Me))
@@ -321,8 +327,8 @@ public sealed partial class GameReports(GameData data, AugmentCatalog catalog, S
             champions = today.GroupBy(m => m.Champion).Select(gr => new
             {
                 name = data.ChampionName(gr.Key), icon = data.Champion(gr.Key)?.Icon ?? "", games = gr.Count(), wins = gr.Count(m => m.Win),
-            }).OrderByDescending(x => x.games),
+            }).OrderByDescending(x => x.games).ThenByDescending(x => x.wins).Take(12),
         };
-        return new { today = summary, games = all.Take(count).Select(Row).ToList() };
+        return new { period = chosen.Key, periods = Periods.Select(p => new { key = p.Key, games = In(p.Days).Count }), today = summary, games = all.Take(count).Select(Row).ToList() };
     }
 }

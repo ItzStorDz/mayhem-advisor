@@ -5,6 +5,7 @@
 const { app, BrowserWindow, screen, ipcMain } = require('electron');
 const { OverlayController, OVERLAY_WINDOW_OPTS } = require('electron-overlay-window');
 const path = require('node:path');
+const fs = require('node:fs');
 const net = require('node:net');
 const readline = require('node:readline');
 const iconos = require('./iconos');
@@ -14,6 +15,9 @@ const GAME_WINDOW_TITLE = 'League of Legends (TM) Client';
 // Códigos de salida para el registro del programa en C# («Overlay Electron se cerró solo (código 0x…)»): un jugador
 // (informe del 05-11) se quedaba sin este overlay tras 5 intentos y no se sabía por qué.
 const EXIT_ALREADY_OPEN = 17, EXIT_NO_PIPE = 18, EXIT_CANT_CONNECT = 19;
+
+// Ajustes → «Sin aceleración gráfica»: en algunas gráficas el panel parpadea o sale en negro.
+if (process.argv.includes('--mayhem-sin-gpu')) app.disableHardwareAcceleration();
 
 if (!app.requestSingleInstanceLock()) app.exit(EXIT_ALREADY_OPEN); // ya hay otro overlay abierto
 
@@ -29,6 +33,7 @@ const icon = path.join(__dirname, 'icono.ico');
 
 let overlay = null;
 let champ = null;
+let monitor = null;       // ventana aparte (segundo monitor): se crea la primera vez que hace falta
 let socket = null;      // tubería con el programa en C#
 let interactive = false; // el ratón está encima de un botón del overlay
 let buttons = [];        // rectángulos de los botones del overlay (px CSS, relativos a la ventana)
@@ -152,14 +157,110 @@ function placeChampSelect(client) {
   champ.setBounds({ x: Math.round(x), y: Math.round(y), width, height: Math.round(height) });
 }
 
+// ───────── Ventana aparte (segundo monitor) ─────────
+// Lo más pedido (4 opiniones hasta el 30-12-2026): la build en vivo en otra pantalla. Es una ventana normal con el mismo
+// panel (monitor.html usa overlay.js). Sale sola en cada partida si el ajuste está puesto; al activarlo se enseña ya, para
+// que la coloques, y recuerda su sitio y su tamaño. La X la cierra y quita el ajuste (lo avisa al programa en C#).
+let monitorOn = null;     // el ajuste; null = aún no ha llegado ningún mensaje
+let monitorPinned = false; // recién activado: a la vista aunque no haya partida
+let monitorGame = false;
+let quitting = false;
+let lastLive = null;
+const monitorFile = () => path.join(app.getPath('userData'), 'monitor.json');
+
+function monitorBounds() {
+  try {
+    const b = JSON.parse(fs.readFileSync(monitorFile(), 'utf8'));
+    // Solo si la barra de título cae en alguna pantalla (pudo guardarse en un monitor que ya no está).
+    const onScreen = screen.getAllDisplays().some(({ workArea: a }) =>
+      b.x + b.width - 60 > a.x && b.x + 60 < a.x + a.width && b.y >= a.y - 10 && b.y + 30 < a.y + a.height);
+    if (onScreen && b.width >= 280 && b.height >= 280) return { x: b.x, y: b.y, width: b.width, height: b.height };
+  } catch { /* primera vez */ }
+  const primary = screen.getPrimaryDisplay();
+  const other = screen.getAllDisplays().find(d => d.id !== primary.id);
+  const a = (other ?? primary).workArea;
+  // En otra pantalla, ancha (tres columnas); si solo hay una, estrecha y a la izquierda (el panel del juego va a la derecha).
+  const width = other ? Math.min(980, a.width - 40) : 340, height = Math.min(760, a.height - 40);
+  return other ? { x: a.x + Math.round((a.width - width) / 2), y: a.y + Math.round((a.height - height) / 2), width, height }
+               : { x: a.x + 20, y: a.y + 20, width, height };
+}
+
+function createMonitor() {
+  const wanted = monitorBounds();
+  monitor = new BrowserWindow({
+    ...wanted, minWidth: 280, minHeight: 280, title: 'Mayhem Advisor', backgroundColor: '#0b0e14', show: false,
+    alwaysOnTop: true, minimizable: false, fullscreenable: false, autoHideMenuBar: true, icon, webPreferences,
+  });
+  monitor.removeMenu();
+  // Como el panel: el lector de cartas no debe verla (enseña nombres de aumentos) si la pones encima del juego.
+  monitor.setContentProtection(true);
+  monitor.loadFile('monitor.html');
+  monitor.webContents.on('did-finish-load', () => { if (lastLive) monitor.webContents.send('data', lastLive); });
+  monitor.webContents.on('console-message', (_e, _level, text) => console.error(`[monitor page] ${text}`));
+  // Con la escala de Windows en 108 %, 125 %… Electron abre la ventana unos píxeles más grande de lo pedido: guardando lo que
+  // dice, crecía en cada partida. Se guarda descontando ese desvío.
+  const opened = monitor.getNormalBounds();
+  let saveTimer = 0;
+  const save = () => {
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(() => {
+      if (!monitor || monitor.isDestroyed()) return;
+      const now = monitor.getNormalBounds();
+      try { fs.writeFileSync(monitorFile(), JSON.stringify(Object.fromEntries(['x', 'y', 'width', 'height'].map(k => [k, now[k] - opened[k] + wanted[k]])))); } catch { /* sin permiso: no se recuerda */ }
+    }, 400);
+  };
+  monitor.on('move', save);
+  monitor.on('resize', save);
+  monitor.on('close', e => {
+    if (quitting) return;
+    e.preventDefault();
+    monitorOn = false; monitorPinned = false;
+    updateMonitor();
+    if (socket && !socket.destroyed) socket.write(JSON.stringify({ type: 'monitorClosed' }) + '\n');
+  });
+  // Solo para las pruebas: cómo se ve y qué dice (las capturas normales no la ven).
+  const shotDir = process.env.MAYHEM_OVERLAY_SHOT;
+  if (shotDir) setInterval(async () => {
+    if (!monitor || monitor.isDestroyed() || !monitor.isVisible()) return;
+    try { fs.writeFileSync(path.join(shotDir, 'monitor.png'), (await monitor.webContents.capturePage()).toPNG()); } catch { }
+    try { fs.writeFileSync(path.join(shotDir, 'monitor.txt'), await monitor.webContents.executeJavaScript('document.body.innerText')); } catch { }
+  }, 500);
+}
+
+function updateMonitor() {
+  const show = monitorOn === true && (monitorGame || monitorPinned);
+  if (!show) { if (monitor && !monitor.isDestroyed() && monitor.isVisible()) monitor.hide(); return; }
+  if (!monitor || monitor.isDestroyed()) createMonitor();
+  // En partida no coge el foco: pulsar uno de sus botones no saca al juego de delante. Fuera de ella, una ventana normal.
+  if (monitor.isFocusable() === monitorGame) { monitor.setFocusable(!monitorGame); monitor.setAlwaysOnTop(true); }
+  if (!monitor.isVisible()) monitor.showInactive();
+}
+
+function setMonitor(on, justEnabled) {
+  if (on && justEnabled) monitorPinned = true;
+  if (!on) monitorPinned = false;
+  monitorOn = on;
+  updateMonitor();
+}
+
+app.on('before-quit', () => { quitting = true; });
+
 function broadcast(message) {
-  for (const win of [overlay, champ]) {
+  for (const win of [overlay, champ, monitor]) {
     if (win && !win.isDestroyed()) win.webContents.send('data', message);
   }
 }
 
 function onMessage(message) {
   if (message.type === 'quit') { app.quit(); return; }
+  if (message.type === 'monitor') { setMonitor(message.on === true, true); return; } // cambiado ahora en Ajustes o en la bandeja
+  if (message.type === 'live') {
+    lastLive = message;
+    const inGame = message.phase === 'ingame' && !!message.game;
+    if (monitorGame && !inGame) monitorPinned = false; // acabó la partida: se guarda hasta la siguiente
+    monitorGame = inGame;
+    setMonitor(message.monitorWindow === true, false);
+  }
   broadcast(message);
   if (message.type === 'live' && champ && !champ.isDestroyed()) {
     const show = message.phase === 'champselect' && (message.champSelect?.length ?? 0) > 0 && message.panel !== false;

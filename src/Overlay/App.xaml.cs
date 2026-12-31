@@ -135,6 +135,7 @@ public partial class App : System.Windows.Application
         _overlay.Show();
         // Overlay nuevo en Electron (pegado a la ventana del juego). Si no está instalado, el de siempre.
         _bridge = ElectronBridge.TryCreate();
+        if (_bridge is not null) _bridge.NoGpu = _settings.NoGpu;
         if (_bridge is not null) _bridge.MessageReceived += msg => Dispatcher.InvokeAsync(() => OnOverlayMessage(msg));
         _overlay.Suppressed = _bridge is not null;
         _panelEnabled = _settings.ShowPanel;
@@ -328,6 +329,8 @@ public partial class App : System.Windows.Application
                 _augmentChoices = 0;
                 _keepItems.Clear();
                 _lockedStyle = null;
+                _adapted.Clear();
+                if (_panelHidden) { _panelHidden = false; _dashboard?.Push(SettingsMessage()); } // «ocultar» era para la partida anterior
                 _nameRowRel = null;
                 _pendingPick = null;
                 ReloadStats(); // por si se añadieron partidas desde la última vez
@@ -343,7 +346,7 @@ public partial class App : System.Windows.Application
             var context = $"{string.Join(";", game.MyItems)}|{(int)game.Gold / 100}|{string.Join(";", _myAugments.Select(a => a.Id))}|" +
                           string.Join(";", game.Enemies.Select(en => en.Champion + ":" + string.Join(",", en.Items) + ":" +
                               string.Join(",", game.EnemyAugmentIds.GetValueOrDefault(en.Champion) ?? [])));
-            context += "|" + string.Join(";", _keepItems) + "|" + _lockedStyle;
+            context += "|" + string.Join(";", _keepItems) + "|" + _lockedStyle + "|" + string.Join(";", _adapted);
             // Fase de la partida (14 / 25 min) y muerte: al cambiar de fase o al morir (es cuando compras)
             // se recalcula al momento, sin esperar los 2 s.
             var gamePhase = GamePhases.From(game.GameTime);
@@ -373,7 +376,7 @@ public partial class App : System.Windows.Application
                 nextAdvice = DateTime.UtcNow.AddSeconds(2);
                 var enemyAugs = game.EnemyAugmentIds.ToDictionary(kv => kv.Key,
                     kv => (IReadOnlyList<Augment>)kv.Value.Select(_catalog.Get).OfType<Augment>().ToList());
-                advice = new Advisor(_stats).Build(game.Champion, game.MyItems, game.Enemies, _myAugments, game.Gold, enemyAugs, _keepItems, gamePhase, game.EnemyScores, game.CritChance, _lockedStyle);
+                advice = new Advisor(_stats).Build(game.Champion, game.MyItems, game.Enemies, _myAugments, game.Gold, enemyAugs, _keepItems, gamePhase, game.EnemyScores, game.CritChance, _lockedStyle, _adapted);
                 // Lo que recomendaba en cada momento (solo cuando cambia), con tus objetos y el dato enemigo.
                 var shown = $"{advice.Next?.Item.DisplayName ?? "-"} | build: {string.Join(", ", (advice.FullBuild ?? []).Select(b => b.Item.Item.DisplayName))}";
                 if (shown != _lastAdviceLog)
@@ -389,7 +392,7 @@ public partial class App : System.Windows.Application
                               $" · tienes: {string.Join(", ", game.MyItems.Select(_data.Item).OfType<ItemInfo>().Where(i => i.IsFinal).Select(i => i.DisplayName))}" +
                               (advice.Enemies.Fact() is { } fact ? $" · {fact}" : ""));
                 }
-                if (_panelEnabled) _overlay.ShowAdvice(advice, game.Gold); else _overlay.HideSidePanel();
+                if (_panelEnabled && !_panelHidden) _overlay.ShowAdvice(advice, game.Gold); else _overlay.HideSidePanel();
             }
 
             bool cardsChanged = false;
@@ -616,8 +619,12 @@ public partial class App : System.Windows.Application
         // Un re-roll cambia UNA carta y las demás se siguen leyendo. Si no se lee ninguna, es que se fueron todas (elegiste
         // una, o se acabó el tiempo): eso lo decide UpdateCards, que apunta la elección. Quitarlas aquí perdía la elección
         // (simulador, 30-12-2026: 5 de 9 elecciones sin apuntar con la primera versión de este cambio).
-        bool ReadNow(AugmentCard card) => hits.Any(h => h.Augment.Id == card.Hit.Augment.Id
-            || Math.Abs(Center(h.Bounds) - Center(card.Hit.Bounds)) < CardRegion(card.Hit.Bounds).Width / 2);
+        // Y solo cuenta lo que se lee en la fila de las cartas: al elegir una, durante la animación puede leerse un nombre suelto
+        // más arriba en su columna, y las otras dos «cambiaban» (Rammus en el simulador, 1.9.9 y 1.9.10: elección perdida a veces).
+        bool ReadNow(AugmentCard card) => hits.Any(h => SameRow(h.Bounds, [card.Hit]) && (h.Augment.Id == card.Hit.Augment.Id
+            || Math.Abs(Center(h.Bounds) - Center(card.Hit.Bounds)) < CardRegion(card.Hit.Bounds).Width / 2));
+        // Ya hiciste clic en una carta: se van porque elegiste, no es un re-roll.
+        if (ClickedCard() is not null) return false;
         if (!_cards.Any(ReadNow)) return false;
         bool dropped = false;
         foreach (var card in _cards.ToList())
@@ -838,6 +845,10 @@ public partial class App : System.Windows.Application
     /// <summary>Objetos con los que dijiste "me quedo con el item" en el overlay (solo esta partida).</summary>
     readonly HashSet<int> _keepItems = [];
     bool _keepChanged;
+    /// <summary>Cambios de «Adaptar» que pusiste en tu build esta partida: objeto nuevo → el que sustituye.</summary>
+    readonly Dictionary<int, int> _adapted = [];
+    /// <summary>Pulsaste la × del panel: no sale hasta la próxima partida (o hasta «Mostrar panel»).</summary>
+    bool _panelHidden;
     /// <summary>La build que fijaste en el selector del panel ("on_hit", "crit"…) esta partida; null = la elige la app.</summary>
     string? _lockedStyle;
     volatile bool _forceAdvice;
@@ -845,6 +856,7 @@ public partial class App : System.Windows.Application
     string? _lastAdviceLog;
     GameJournal? _journal;
     string? _balloonGame; // la partida del último aviso («Pulsa aquí para ver el resumen»)
+    string _gamesPeriod = "today"; // el periodo elegido en «Partidas»
     GameReports Reports() => new(_data, _catalog, _stats);
     double _gameMinutes;
     string? _lastDropped;
@@ -871,6 +883,11 @@ public partial class App : System.Windows.Application
                 Log.Write("DEBUG botones: " + string.Join(" ", _overlayButtons.Select(b => $"{b.Act}:{b.Id}@{b.Rect.X},{b.Rect.Y},{b.Rect.Width},{b.Rect.Height}")));
             return;
         }
+        if (msg.TryGetProperty("type", out var mc) && mc.GetString() == "monitorClosed") // la X de la ventana aparte
+        {
+            SetSetting("monitorWindow", false);
+            return;
+        }
         if (msg.TryGetProperty("type", out var ct2) && ct2.GetString() is "benchswap" or "trade" or "borderless")
         {
             OnChampSelectButton(ct2.GetString()!, msg);
@@ -881,6 +898,35 @@ public partial class App : System.Windows.Application
             if (!_keepItems.Add(itemId)) return; // el mismo botón pulsado otra vez
             _keepChanged = true;
             Log.Write($"Me quedo con el objeto: {_data.Item(itemId)?.Name ?? itemId.ToString()}");
+        }
+        // La × del panel: se quita hasta la próxima partida.
+        if (msg.TryGetProperty("type", out var hp) && hp.GetString() == "hidePanel")
+        {
+            _panelHidden = true;
+            _overlay.HideSidePanel();
+            Log.Write("Panel oculto por esta partida");
+            ShowStatus(Lang.T("Panel oculto hasta la próxima partida. Para verlo ya: icono de Mayhem Advisor junto al reloj › Mostrar panel",
+                "Panel hidden until your next game. To bring it back now: Mayhem Advisor icon next to the clock › Show in-game panel",
+                "Painel oculto até a próxima partida. Para mostrá-lo já: ícone do Mayhem Advisor ao lado do relógio › Mostrar painel",
+                "Panneau masqué jusqu'à la prochaine partie. Pour le revoir : icône Mayhem Advisor près de l'horloge › Afficher le panneau",
+                "Panel bis zum nächsten Spiel ausgeblendet. Sofort zurückholen: Mayhem-Advisor-Symbol neben der Uhr › Panel anzeigen",
+                "Đã ẩn bảng đến trận sau. Để hiện lại ngay: biểu tượng Mayhem Advisor cạnh đồng hồ › Hiện bảng"));
+            _dashboard?.Push(SettingsMessage());
+            return;
+        }
+        // «Adaptar» → «Ponerlo en mi build»: entra por el que dice el cambio; pulsado otra vez, vuelve el de antes.
+        if (msg.TryGetProperty("type", out var ad) && ad.GetString() == "adapt" && msg.TryGetProperty("itemId", out var newId) && newId.TryGetInt32(out var wantedId))
+        {
+            if (!_adapted.Remove(wantedId))
+            {
+                if (!msg.TryGetProperty("replaces", out var oldId) || !oldId.TryGetInt32(out var replacedId)) return;
+                // Cambiar algo que ya habías puesto tú: sale del plan y el nuevo ocupa el sitio del original.
+                if (_adapted.Remove(replacedId, out var original)) replacedId = original;
+                _adapted[wantedId] = replacedId;
+            }
+            _keepChanged = true;
+            Log.Write($"Adaptar: {(_adapted.ContainsKey(wantedId) ? "en la build" : "fuera de la build")} {_data.Item(wantedId)?.Name ?? wantedId.ToString()}");
+            return;
         }
         // Selector de build del panel: fija esa build, o la suelta si ya estaba fijada (vuelve a elegir la app).
         if (msg.TryGetProperty("type", out var st) && st.GetString() == "style" && msg.TryGetProperty("key", out var sk) && sk.GetString() is { Length: > 0 } key)
@@ -1150,7 +1196,7 @@ public partial class App : System.Windows.Application
             if (page is not null) _dashboard.Push(new { type = "goto", page });
             return;
         }
-        _dashboard = new DashboardWindow(OnDashboardMessage, page);
+        _dashboard = new DashboardWindow(OnDashboardMessage, page) { NoGpu = _settings.NoGpu };
         _dashboard.Closed += (_, _) => _dashboard = null; // se libera su memoria; el overlay sigue
         _dashboard.Show();
     }
@@ -1180,7 +1226,8 @@ public partial class App : System.Windows.Application
                 SetSetting(msg.GetProperty("key").GetString() ?? "", msg.GetProperty("value").GetBoolean());
                 return null;
             case "games":
-                return new { type = "games", data = Reports().List() };
+                if (msg.TryGetProperty("period", out var pr) && pr.GetString() is { } period) _gamesPeriod = period;
+                return new { type = "games", data = Reports().List(_gamesPeriod) };
             case "game":
                 var gid = msg.GetProperty("id").GetString() ?? "";
                 return new { type = "game", id = gid, data = Reports().Detail(gid) };
@@ -1420,6 +1467,16 @@ public partial class App : System.Windows.Application
                 nextOptions = NextOptions(g.Game, g.Advice).ToList(),
                 building = (g.Advice.Building ?? []).Select(ItemDto),
                 kept = _keepItems.ToList(),
+                adapted = _adapted.Where(kv => !g.Game.MyItems.Contains(kv.Key) && (g.Advice.FullBuild ?? []).Any(b => b.Item.Item.Id == kv.Key))
+                    .Select(kv => (New: _data.Item(kv.Key), Old: _data.Item(kv.Value))).Where(x => x is { New: not null, Old: not null })
+                    .Select(x => new { id = x.New!.Id, name = x.New.DisplayName, icon = x.New.Icon, replaces = new { id = x.Old!.Id, name = x.Old.DisplayName, icon = x.Old.Icon } }).ToList(),
+                // «Adaptar» → con qué objetos hacen más daño tus aumentos.
+                damageTips = (g.Advice.DamageTips ?? []).Select(t => new
+                {
+                    name = t.Augment.DisplayName, icon = t.Augment.Icon,
+                    items = t.Items.Select(i => new { id = i.Item.Id, name = i.Item.DisplayName, icon = i.Item.Icon, gain = i.Gain, inBuild = i.InBuild }),
+                    replaces = t.Replace is { } weak ? new { id = weak.Id, name = weak.DisplayName, icon = weak.Icon } : null,
+                }).ToList(),
                 bestAugments = BestAugments(g.Game.Champion),
                 direction = g.Advice.Direction is { } dir ? new
                 {
@@ -1431,9 +1488,9 @@ public partial class App : System.Windows.Application
                     magicShare = pl.MagicShare,
                     enemies = pl.Enemies.Select(e => new { name = e.Name, magic = e.MagicShare }),
                     recommended = (g.Advice.FullBuild ?? []).Select(b => new { name = b.Item.Item.DisplayName, icon = b.Item.Item.Icon, owned = b.Owned }),
-                    situational = pl.Situational.Select(b => new { name = b.Item.Item.DisplayName, icon = b.Item.Item.Icon, owned = b.Owned,
-                        changed = pl.Changed.Contains(b.Item.Item.Id), reason = pl.Changed.Contains(b.Item.Item.Id) ? b.Item.Reason : null,
-                        replaces = pl.Replaced?.GetValueOrDefault(b.Item.Item.Id) is { } old ? new { name = old.DisplayName, icon = old.Icon } : null }),
+                    situational = pl.Situational.Select(b => new { id = b.Item.Item.Id, name = b.Item.Item.DisplayName, icon = b.Item.Item.Icon, owned = b.Owned,
+                        boots = b.Item.Item.IsBoots, changed = pl.Changed.Contains(b.Item.Item.Id), reason = pl.Changed.Contains(b.Item.Item.Id) ? b.Item.Reason : null,
+                        replaces = pl.Replaced?.GetValueOrDefault(b.Item.Item.Id) is { } old ? new { id = old.Id, name = old.DisplayName, icon = old.Icon } : null }),
                     categories = pl.Categories.Select(c => new
                     {
                         title = c.Title, why = c.Why, offensive = c.Offensive,
@@ -1477,7 +1534,7 @@ public partial class App : System.Windows.Application
             game = gameDto,
             // Para el overlay de Electron: zona del juego en píxeles de pantalla (las cartas vienen en las mismas unidades).
             area = new { x = _gameArea.X, y = _gameArea.Y, w = _gameArea.Width, h = _gameArea.Height },
-            panel = _panelEnabled, autoAugmentsTab = _settings.AutoAugmentsTab,
+            panel = _panelEnabled && !_panelHidden, monitorWindow = _settings.MonitorWindow, autoAugmentsTab = _settings.AutoAugmentsTab,
         };
         _dashboard?.Push(_lastLive);
         if (_bridge is not null)
@@ -1516,7 +1573,7 @@ public partial class App : System.Windows.Application
                                 $"Defeat with {_data.ChampionName(last.Champion)} ({last.Kills}/{last.Deaths}/{last.Assists}). Click to see the summary."),
                         Forms.ToolTipIcon.Info);
                 }
-                _dashboard?.Push(new { type = "games", data = Reports().List() });
+                _dashboard?.Push(new { type = "games", data = Reports().List(_gamesPeriod) });
                 ReloadStats();
                 _dashboard?.Push(InitMessage());
             }
@@ -1738,6 +1795,9 @@ public partial class App : System.Windows.Application
         _trayPanel = new Forms.ToolStripMenuItem(Lang.T("Mostrar panel en la partida", "Show in-game panel", "Mostrar painel na partida",
             "Afficher le panneau en jeu", "Panel im Spiel anzeigen", "Hiện bảng trong trận")) { CheckOnClick = true };
         _trayPanel.Click += (_, _) => SetSetting("showPanel", _trayPanel.Checked);
+        _trayMonitor = new Forms.ToolStripMenuItem(Lang.T("Ventana para otro monitor", "Window for another monitor", "Janela para outro monitor",
+            "Fenêtre pour un autre écran", "Fenster für einen anderen Monitor", "Cửa sổ cho màn hình khác")) { CheckOnClick = true };
+        _trayMonitor.Click += (_, _) => SetSetting("monitorWindow", _trayMonitor.Checked);
         _trayAccept = new Forms.ToolStripMenuItem(Lang.T("Aceptar partida automáticamente", "Auto-accept matches", "Aceitar partida automaticamente",
             "Accepter les parties automatiquement", "Spiele automatisch annehmen", "Tự động chấp nhận trận")) { CheckOnClick = true };
         _trayAccept.Click += (_, _) => SetSetting("autoAccept", _trayAccept.Checked);
@@ -1750,17 +1810,18 @@ public partial class App : System.Windows.Application
             var code = l.Code;
             language.DropDownItems.Add(new Forms.ToolStripMenuItem(l.Name, null, (_, _) => SetLanguage(code)) { Checked = code == Lang.Code });
         }
-        menu.Items.AddRange([_trayPanel, _trayAccept, _trayStartup, language]);
+        menu.Items.AddRange([_trayPanel, _trayMonitor, _trayAccept, _trayStartup, language]);
         SyncTray();
         menu.Items.Add(new Forms.ToolStripSeparator());
         menu.Items.Add(Lang.T("Salir", "Quit", "Sair", "Quitter", "Beenden", "Thoát"), null, (_, _) => Quit());
     }
 
-    Forms.ToolStripMenuItem _trayPanel = null!, _trayAccept = null!, _trayStartup = null!;
+    Forms.ToolStripMenuItem _trayPanel = null!, _trayMonitor = null!, _trayAccept = null!, _trayStartup = null!;
 
     void SyncTray()
     {
-        _trayPanel.Checked = _settings.ShowPanel;
+        _trayPanel.Checked = _settings.ShowPanel && !_panelHidden;
+        _trayMonitor.Checked = _settings.MonitorWindow;
         _trayAccept.Checked = _settings.AutoAccept;
         _trayStartup.Checked = WindowsStartup.Enabled;
     }
@@ -1769,7 +1830,7 @@ public partial class App : System.Windows.Application
     object SettingsMessage() => new
     {
         type = "settings",
-        showPanel = _settings.ShowPanel, autoAccept = _settings.AutoAccept, autoAcceptOnlyMayhem = _settings.AutoAcceptOnlyMayhem,
+        showPanel = _settings.ShowPanel && !_panelHidden, noGpu = _settings.NoGpu, monitorWindow = _settings.MonitorWindow, autoAccept = _settings.AutoAccept, autoAcceptOnlyMayhem = _settings.AutoAcceptOnlyMayhem,
         autoAugmentsTab = _settings.AutoAugmentsTab, shopItemSet = _settings.ShopItemSet, startup = WindowsStartup.Enabled, language = Lang.Code,
         shareData = _settings.ShareData, dataNotice = !_settings.DataNoticeShown,
         // Opciones de administrador (carpeta de datos): ajuste "Admin" o la cuenta de LoL del creador.
@@ -1814,7 +1875,16 @@ public partial class App : System.Windows.Application
         {
             case "showPanel":
                 _settings.ShowPanel = _panelEnabled = value;
+                _panelHidden = false;
                 if (!value) _overlay.HideSidePanel();
+                break;
+            case "monitorWindow":
+                _settings.MonitorWindow = value;
+                _bridge?.Send(new { type = "monitor", on = value }); // se enseña ya, para poder colocarla
+                break;
+            case "noGpu":
+                _settings.NoGpu = value;
+                if (_bridge is { } electron) { electron.NoGpu = value; _ = Task.Run(electron.Restart); } // la ventana principal, al volver a abrirla
                 break;
             case "autoAccept": _settings.AutoAccept = value; break;
             case "autoAcceptOnlyMayhem": _settings.AutoAcceptOnlyMayhem = value; break;

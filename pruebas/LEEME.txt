@@ -157,3 +157,16 @@ EVAL_STATS (evaluar-objetos, auditar-objetos, auditar-campeones)
                     la app SIN lo aprendido. Las del examen (nube.jsonl) tienen que ser POSTERIORES a estas, o hace trampa.
                     Referencia 2026-12-30 (5.000 + 1.500 partidas, «de lo comprado», 0/1/2/3 objetos): 62,5 / 60,8 / 56,7 / 47,4;
                     auditar-objetos: 11 partidas con 2+ cambios de plan y 4 ventas de lo recomendado (2.272 partidas).
+
+aumentos-dano\      Con qué objetos hace más daño cada aumento (src/Core/AugmentDamage.cs), con los 173 campeones. Avisa de los aumentos
+                    que escalan con algo y no tienen fórmula: es lo que hay que mirar al salir un parche.
+                      $env:MAYHEM_DATA_DIR = "<copia de datos>"; dotnet run --project pruebas\aumentos-dano -c Release [campeones]
+
+ventana-monitor\    La ventana aparte del panel (segundo monitor): se abre, recuerda sitio y tamaño, vuelve si falta el monitor, la X
+                    avisa a la app y se dibuja sin aceleración gráfica (1 min):  node pruebas\ventana-monitor\probar.js <salida>
+
+ventana-ajustes.js  En la ventana principal: periodos de «Mis partidas» y los ajustes nuevos (1.9.11). Abrir la app con MAYHEM_DATA_DIR,
+                    MAYHEM_OPEN=games y WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=9334 y luego:
+                      node pruebas\ventana-ajustes.js <salida> <carpeta de datos>
+
+panel-juego\        (también) PANEL_BOTONES=1: los botones de «Adaptar» y la × con el ratón, en el panel y en la ventana aparte.

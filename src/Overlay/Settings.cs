@@ -21,6 +21,10 @@ public sealed class Settings
     public bool Admin { get; set; }
     /// <summary>Mostrar el panel lateral en la partida.</summary>
     public bool ShowPanel { get; set; } = true;
+    /// <summary>Ventana aparte con la build en vivo (para un segundo monitor), aunque ShowPanel esté quitado.</summary>
+    public bool MonitorWindow { get; set; }
+    /// <summary>El panel y la ventana principal, sin la tarjeta gráfica (en algunas parpadean o salen en negro).</summary>
+    public bool NoGpu { get; set; }
     /// <summary>En la selección de campeón, escribir la build de la app en la tienda del juego (item set).</summary>
     public bool ShopItemSet { get; set; } = true;
     /// <summary>Enviar partidas y errores anónimos para mejorar la app (ver Cloud.cs y PRIVACY.md). Se puede quitar.</summary>

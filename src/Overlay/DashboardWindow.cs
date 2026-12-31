@@ -17,7 +17,11 @@ namespace MayhemAdvisor.Overlay;
 public sealed class DashboardWindow : Window
 {
     static readonly JsonSerializerOptions Json = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
-    readonly WebView2 _web = new() { DefaultBackgroundColor = System.Drawing.Color.FromArgb(255, 11, 15, 20) };
+    static WebView2 NewWeb() => new() { DefaultBackgroundColor = System.Drawing.Color.FromArgb(255, 11, 15, 20) };
+    WebView2 _web = NewWeb();
+    // Las ventanas abiertas a la vez (esta y «¿Qué te parece la app?») comparten navegador interno: tienen que pedirlo igual.
+    static int _open;
+    static bool _openNoGpu;
     readonly Func<JsonElement, Task<object?>> _onMessage;
     readonly string? _startPage;
     readonly string _file;
@@ -45,16 +49,40 @@ public sealed class DashboardWindow : Window
         Content = _web;
         SourceInitialized += (_, _) => UseDarkTitleBar();
         Loaded += async (_, _) => await InitAsync();
-        Closed += (_, _) => { try { _web.Dispose(); } catch (Exception ex) when (ex is InvalidOperationException or COMException) { } };
+        Closed += (_, _) => { _open--; _closed = true; DisposeWeb(); };
     }
+
+    bool _closed;
+    void DisposeWeb() { try { _web.Dispose(); } catch (Exception ex) when (ex is InvalidOperationException or COMException) { } }
+
+    /// <summary>Ajustes → «Sin aceleración gráfica» (se aplica al abrir la ventana).</summary>
+    public bool NoGpu { get; init; }
 
     async Task InitAsync()
     {
         CoreWebView2Environment env;
+        if (_open++ == 0) _openNoGpu = NoGpu;
         try
         {
-            env = await CoreWebView2Environment.CreateAsync(null, Path.Combine(Paths.DataDir, "webview2"));
-            await _web.EnsureCoreWebView2Async(env);
+            // Si el navegador interno de antes aún se está cerrando (o se abrió con otras opciones), Windows contesta «en uso»:
+            // la ventana se quedaba en blanco. Se espera un poco y se prueba otra vez con uno nuevo.
+            for (int attempt = 1; ; attempt++)
+                try
+                {
+                    env = await CoreWebView2Environment.CreateAsync(null, Path.Combine(Paths.DataDir, "webview2"),
+                        _openNoGpu ? new CoreWebView2EnvironmentOptions("--disable-gpu") : null);
+                    await _web.EnsureCoreWebView2Async(env);
+                    break;
+                }
+                catch (Exception ex) when (ex is COMException or InvalidOperationException && !_closed)
+                {
+                    if (attempt == 1 || attempt == 12) Log.Write($"La ventana principal no se pudo abrir (intento {attempt}): {ex.Message}");
+                    if (attempt == 12) { Close(); return; } // se puede volver a abrir desde la bandeja
+                    await Task.Delay(700);
+                    if (_closed) return;
+                    DisposeWeb();
+                    Content = _web = NewWeb();
+                }
         }
         catch (WebView2RuntimeNotFoundException)
         {
